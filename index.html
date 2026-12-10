@@ -1,0 +1,1716 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Machine Breakdown System UT (Utility) - Able Medical</title>
+    
+    <!-- Google Fonts: Prompt -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Prompt', 'sans-serif'] },
+                    colors: {
+                        sky: {
+                            50: '#f0f9ff', 100: '#e0f2fe', 200: '#bae6fd', 300: '#7dd3fc',
+                            400: '#38bdf8', 500: '#0ea5e9', 600: '#0284c7', 700: '#0369a1',
+                            800: '#075985', 900: '#0c4a6e'
+                        },
+                        slate: { 50: '#f8fafc', 100: '#f1f5f9', 800: '#1e293b', 900: '#0f172a' }
+                    },
+                    boxShadow: { 'soft': '0 4px 20px -2px rgba(2, 132, 199, 0.08)' }
+                }
+            }
+        }
+    </script>
+
+    <!-- Font Awesome & Chart.js -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
+
+    <style>
+        body { font-family: 'Prompt', sans-serif; background-color: #f0f9ff; }
+        .glass { background: rgba(255, 255, 255, 0.94); backdrop-filter: blur(14px); border: 1px solid rgba(186, 230, 253, 0.7); }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #bae6fd; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #38bdf8; }
+        .login-bg {
+            background: linear-gradient(135deg, rgba(14, 165, 233, 0.78), rgba(3, 105, 161, 0.85)),
+                        url('https://i.postimg.cc/YCf4hnyw/Gemini-Generated-Image-b8ju83b8ju83b8ju.jpg') center/cover no-repeat;
+        }
+        .loader {
+            border: 4px solid #e0f2fe; border-top: 4px solid #0284c7; border-radius: 50%;
+            width: 44px; height: 44px; animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        @keyframes marquee { 0% { transform: translateX(100vw); } 100% { transform: translateX(-100%); } }
+        .animate-marquee { display: inline-block; white-space: nowrap; animation: marquee 20s linear infinite; }
+        .hidden-app { display: none !important; }
+        .modern-table th { padding-top: 1rem; padding-bottom: 1rem; font-weight: 600; letter-spacing: 0.025em; }
+        .modern-table td { padding-top: 0.875rem; padding-bottom: 0.875rem; }
+        
+        /* Tooltip Custom Classes */
+        .tooltip-text { visibility: hidden; opacity: 0; position: absolute; z-index: 50; bottom: 125%; left: 50%; transform: translateX(-50%); transition: all 0.2s ease-in-out; pointer-events: none; }
+        .has-tooltip:hover .tooltip-text { visibility: visible; opacity: 1; bottom: 135%; }
+        .tooltip-text::after { content: ""; position: absolute; top: 100%; left: 50%; margin-left: -5px; border-width: 5px; border-style: solid; border-color: #0c4a6e transparent transparent transparent; }
+
+        @media print { 
+            .no-print { display: none !important; } 
+            @page { size: A4 landscape; margin: 10mm; }
+            body { font-size: 10pt; background: #fff; }
+            #mainApp, main { background: #fff !important; height: auto !important; overflow: visible !important; display: block !important; }
+        }
+    </style>
+</head>
+<body class="text-slate-800 h-screen overflow-hidden flex flex-col">
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="fixed top-5 right-5 z-[200] flex flex-col gap-3 pointer-events-none"></div>
+
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay" class="fixed inset-0 bg-white z-[100] flex flex-col items-center justify-center transition-opacity duration-500">
+        <div class="loader mb-4"></div>
+        <h2 class="text-lg font-semibold text-sky-600 tracking-wide" data-i18n="loading">กำลังโหลดระบบ...</h2>
+    </div>
+
+    <!-- Upload Progress Overlay -->
+    <div id="uploadOverlay" class="fixed inset-0 bg-sky-950/75 z-[120] hidden-app flex-col items-center justify-center backdrop-blur-sm">
+        <div class="bg-white p-8 rounded-3xl w-full max-w-sm text-center shadow-2xl border border-sky-100 transform transition-all scale-100 mx-4">
+            <i id="uploadIcon" class="fas fa-cloud-upload-alt text-6xl text-sky-500 mb-5 animate-bounce"></i>
+            <h3 id="uploadStatusText" class="text-xl font-bold text-slate-800 mb-3">กำลังบันทึกข้อมูล...</h3>
+            <div class="w-full bg-sky-50 rounded-full h-4 mb-3 overflow-hidden shadow-inner border border-sky-200">
+                <div id="uploadProgressBar" class="bg-sky-600 h-4 rounded-full transition-all duration-300 ease-out flex items-center justify-end pr-2 shadow-md" style="width: 0%">
+                    <span id="uploadProgressText" class="text-[10px] font-bold text-white">0%</span>
+                </div>
+            </div>
+            <button id="uploadCloseBtn" class="mt-6 px-4 py-3 bg-sky-50 hover:bg-sky-100 text-sky-700 rounded-xl font-bold w-full hidden-app transition-colors shadow-sm" onclick="closeUploadOverlay()">ปิดหน้าต่าง</button>
+        </div>
+    </div>
+
+    <!-- Universal Alert/Prompt Modal -->
+    <div id="customModal" class="fixed inset-0 bg-sky-950/60 z-[110] flex items-center justify-center hidden-app backdrop-blur-sm transition-opacity">
+        <div class="bg-white p-6 md:p-8 rounded-2xl shadow-2xl w-full max-w-sm border border-sky-100 transform transition-all text-center mx-4">
+            <div id="modalIcon" class="mb-4 text-5xl"></div>
+            <h3 id="modalTitle" class="text-xl font-bold text-slate-800 mb-2"></h3>
+            <p id="modalMessage" class="text-sm text-slate-500 mb-5 leading-relaxed"></p>
+            
+            <input type="text" id="modalInput" class="w-full px-4 py-2.5 border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 bg-sky-50/40 text-slate-800 transition-all mb-5 hidden-app" placeholder="พิมพ์ข้อมูลที่นี่...">
+            
+            <div class="flex gap-3 justify-center">
+                <button id="modalBtnCancel" type="button" class="flex-1 px-4 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 transition-colors text-sm font-bold shadow-sm hidden-app" data-i18n="btnCancel">ยกเลิก</button>
+                <button id="modalBtnConfirm" type="button" class="flex-1 px-4 py-2.5 bg-sky-600 text-white rounded-xl hover:bg-sky-700 transition-all text-sm font-bold shadow-md hover:shadow-lg" data-i18n="btnConfirm">ตกลง</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Record Modal -->
+    <div id="editModal" class="fixed inset-0 bg-sky-950/60 z-[105] flex items-center justify-center hidden-app backdrop-blur-sm transition-opacity">
+        <div class="bg-white p-6 md:p-8 rounded-2xl shadow-2xl w-full max-w-4xl border border-sky-100 mx-4 max-h-[90vh] overflow-y-auto custom-scrollbar">
+            <div class="flex justify-between items-center border-b border-sky-100 pb-4 mb-5">
+                <h3 class="text-xl font-bold text-sky-900 flex items-center"><div class="bg-sky-100 p-2 rounded-lg text-sky-600 mr-3"><i class="fas fa-edit"></i></div> <span data-i18n="editTitle">แก้ไขข้อมูล</span></h3>
+                <button onclick="closeEditModal()" class="text-slate-400 hover:text-rose-500 transition-colors"><i class="fas fa-times text-2xl"></i></button>
+            </div>
+            
+            <form id="editForm" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4 sm:gap-5">
+                <input type="hidden" id="editId">
+                <div class="flex flex-col">
+                    <label class="text-xs font-bold text-sky-800 mb-1.5 uppercase" data-i18n="fDate"><i class="far fa-calendar-alt mr-1"></i> วันที่</label>
+                    <input type="date" id="editDate" required class="border border-sky-200 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 text-sm font-medium focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-sky-50/30 focus:bg-white transition-all shadow-sm">
+                </div>
+                <div class="flex flex-col">
+                    <label class="text-xs font-bold text-sky-800 mb-1.5 uppercase" data-i18n="fType"><i class="fas fa-tag mr-1"></i> ประเภท</label>
+                    <select id="editType" required class="border border-sky-200 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 text-sm font-bold focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-sky-50/30 focus:bg-white transition-all cursor-pointer shadow-sm" onchange="updateEditMachineDropdown()">
+                        <option value="Breakdown">Breakdown</option>
+                        <option value="Machine maintenance">Machine maintenance</option>
+                    </select>
+                </div>
+                <div class="flex flex-col">
+                    <label class="text-xs font-bold text-sky-800 mb-1.5 uppercase" data-i18n="fStartTime"><i class="far fa-clock mr-1"></i> เวลาเริ่ม</label>
+                    <input type="time" id="editStartTime" required class="border border-sky-200 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 text-sm font-bold focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-sky-50/30 focus:bg-white transition-all shadow-sm" onchange="autoCalculateDowntime('editStartTime', 'editEndTime', 'editDowntime')">
+                </div>
+                <div class="flex flex-col">
+                    <label class="text-xs font-bold text-sky-800 mb-1.5 uppercase" data-i18n="fEndTime"><i class="far fa-clock mr-1"></i> เวลาจบ</label>
+                    <input type="time" id="editEndTime" required class="border border-sky-200 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 text-sm font-bold focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-sky-50/30 focus:bg-white transition-all shadow-sm" onchange="autoCalculateDowntime('editStartTime', 'editEndTime', 'editDowntime')">
+                </div>
+                <div class="flex flex-col">
+                    <label class="text-xs font-bold text-sky-800 mb-1.5 uppercase" data-i18n="fDowntime"><i class="fas fa-stopwatch mr-1"></i> เวลาที่เสีย (นาที)</label>
+                    <input type="number" id="editDowntime" min="0" required readonly class="border border-sky-200 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 text-base focus:outline-none bg-slate-100 text-rose-600 font-bold shadow-inner cursor-not-allowed">
+                </div>
+
+                <div class="flex flex-col">
+                    <label class="text-xs font-bold text-sky-800 mb-1.5 uppercase" data-i18n="fMachine"><i class="fas fa-microchip mr-1"></i> เครื่องจักร</label>
+                    <select id="editMachine" required class="border border-sky-200 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 text-sm font-bold focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-sky-50/30 focus:bg-white transition-all cursor-pointer shadow-sm" onchange="updateEditSymptomDropdown()">
+                    </select>
+                </div>
+                <div class="flex flex-col">
+                    <label class="text-xs font-bold text-sky-800 mb-1.5 uppercase" data-i18n="fSymptom"><i class="fas fa-exclamation-triangle mr-1"></i> อาการที่เสีย</label>
+                    <select id="editSymptom" required class="border border-sky-200 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 text-sm font-bold focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-sky-50/30 focus:bg-white transition-all cursor-pointer shadow-sm">
+                        <option value="">-- เลือกเครื่องจักรก่อน --</option>
+                    </select>
+                </div>
+                <div class="flex flex-col">
+                    <label class="text-xs font-bold text-sky-800 mb-1.5 uppercase" data-i18n="fRecorder"><i class="fas fa-user-edit mr-1"></i> ผู้บันทึก</label>
+                    <input type="text" id="editRecorder" required class="border border-sky-200 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 text-sm font-medium focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-sky-50/30 focus:bg-white transition-all shadow-sm">
+                </div>
+                <div class="flex flex-col md:col-span-2 xl:col-span-2">
+                    <label class="text-xs font-bold text-sky-800 mb-1.5 uppercase" data-i18n="fStatus"><i class="fas fa-tasks mr-1"></i> สถานะ</label>
+                    <select id="editStatus" required class="border border-sky-200 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 text-sm font-bold focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-sky-50/30 focus:bg-white transition-all cursor-pointer shadow-sm">
+                        <option value="แก้ไขแล้ว" data-i18n="sDone">แก้ไขแล้ว</option>
+                        <option value="ระหว่างดำเนินการ" data-i18n="sProg">ระหว่างดำเนินการ</option>
+                        <option value="ยังไม่แก้ไข" data-i18n="sNotFix">ยังไม่แก้ไข</option>
+                    </select>
+                </div>
+                <div class="flex flex-col md:col-span-2 xl:col-span-5">
+                    <label class="text-xs font-bold text-amber-800 mb-1.5 uppercase" data-i18n="fSymptomDetails"><i class="fas fa-exclamation-circle mr-1 text-amber-500"></i> รายละเอียดอาการเพิ่มเติม</label>
+                    <input type="text" id="editSymptomDetails" class="border border-amber-200 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 text-sm font-medium focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 outline-none bg-amber-50/30 focus:bg-white transition-all placeholder-slate-400 shadow-sm" placeholder="ระบุรายละเอียดอาการเพิ่มเติม (ถ้ามี)">
+                </div>
+                <div class="flex flex-col md:col-span-2 xl:col-span-4">
+                    <label class="text-xs font-bold text-sky-800 mb-1.5 uppercase" data-i18n="fFixDetails"><i class="fas fa-tools mr-1"></i> รายละเอียดการแก้ไข</label>
+                    <input type="text" id="editFixDetails" class="border border-sky-200 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 text-sm font-medium focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-sky-50/30 focus:bg-white transition-all placeholder-slate-400 shadow-sm" placeholder="ระบุรายละเอียดการแก้ไข (ถ้ามี)">
+                </div>
+                <div class="md:col-span-2 xl:col-span-1 flex items-end">
+                    <button type="submit" class="w-full h-[52px] sm:h-[50px] bg-sky-600 hover:bg-sky-700 text-white font-bold rounded-xl shadow-md transition-all flex items-center justify-center gap-2 text-sm sm:text-base active:scale-[0.99]">
+                        <i class="fas fa-save text-lg"></i> <span data-i18n="btnUpdate">อัปเดตข้อมูล</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Help Modal -->
+    <div id="helpModal" class="fixed inset-0 bg-sky-950/60 z-[95] flex items-center justify-center hidden-app backdrop-blur-sm transition-opacity">
+        <div class="bg-white p-6 md:p-8 rounded-2xl shadow-2xl w-full max-w-md border border-sky-100 mx-4">
+            <h3 class="text-xl font-bold text-sky-900 mb-4 flex items-center"><i class="fas fa-question-circle text-sky-500 text-2xl mr-3"></i> <span data-i18n="helpTitle">วิธีการลงข้อมูล</span></h3>
+            <ol class="list-decimal list-inside text-sm text-slate-600 space-y-3 font-medium">
+                <li data-i18n="help1">ระบบจะดึงวันที่และเวลาปัจจุบัน (ประเทศไทย) ให้อัตโนมัติ</li>
+                <li data-i18n="help2">เลือก <b class="text-slate-800">เครื่องจักร</b> ที่เกิดปัญหาขัดข้อง</li>
+                <li data-i18n="help3">เลือก <b class="text-slate-800">อาการที่เสีย</b> และกรอกรายละเอียดอาการเพิ่มเติม (ถ้ามี)</li>
+                <li data-i18n="help4">ระบุ <b class="text-sky-600">เวลาเริ่ม</b> และ <b class="text-sky-600">เวลาจบ</b> เพื่อให้ระบบคำนวณอัตโนมัติ</li>
+                <li data-i18n="help5">ระบุสถานะ และกดปุ่ม <b>บันทึกข้อมูล</b> ได้ทันที</li>
+            </ol>
+            <button onclick="document.getElementById('helpModal').classList.add('hidden-app')" class="mt-6 w-full px-4 py-3 bg-sky-50 hover:bg-sky-100 text-sky-800 rounded-xl font-bold transition-all shadow-sm">เข้าใจแล้ว / ปิดหน้าต่าง</button>
+        </div>
+    </div>
+
+    <!-- Login Screen -->
+    <div id="loginScreen" class="fixed inset-0 login-bg z-50 flex items-center justify-center hidden-app">
+        <div class="glass p-8 sm:p-10 rounded-3xl shadow-2xl w-full max-w-md text-center mx-4">
+            <div class="relative inline-block mb-6">
+                <img src="https://i.postimg.cc/rwBR7zL1/message-Image-1787986866051.jpg" onerror="this.src='https://placehold.co/200x100/e0f2fe/0369a1?text=Able+Medical'" alt="Able Medical Logo" class="h-28 mx-auto rounded-xl object-contain bg-white p-2 shadow-sm border border-sky-100">
+                <div class="absolute -bottom-3 -right-3 bg-sky-600 text-white rounded-full w-12 h-12 flex items-center justify-center shadow-lg border-4 border-white">
+                    <i class="fas fa-cogs text-xl"></i>
+                </div>
+            </div>
+            
+            <h1 class="text-base sm:text-xl font-bold text-sky-900 mb-2 tracking-tight leading-snug" data-i18n="systemName">ระบบบันทึกเบรคดาวน์เครื่องจักร UT (Utility)</h1>
+            <p class="text-sky-600 mb-2 text-sm font-medium" data-i18n="loginDesc">กรุณาเข้าสู่ระบบเพื่อดำเนินการต่อ</p>
+            <p class="text-xs text-slate-500 mb-6 bg-sky-50 py-1.5 px-3 rounded-lg border border-sky-100 inline-block">ID: <b>PEUT</b> | Pass: <b>ut001</b></p>
+            
+            <form id="loginForm" class="space-y-5">
+                <div class="text-left">
+                    <label class="block text-sm font-semibold text-slate-700 mb-1.5" data-i18n="username">รหัสพนักงาน (ID)</label>
+                    <div class="relative">
+                        <i class="fas fa-user absolute left-3.5 top-3 text-sky-500/80"></i>
+                        <input type="text" id="loginId" value="PEUT" autocomplete="username" class="w-full pl-10 pr-4 py-2.5 border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 transition-all bg-white shadow-sm text-slate-800 font-medium" required>
+                    </div>
+                </div>
+                <div class="text-left">
+                    <label class="block text-sm font-semibold text-slate-700 mb-1.5" data-i18n="password">รหัสผ่าน</label>
+                    <div class="relative">
+                        <i class="fas fa-lock absolute left-3.5 top-3 text-sky-500/80"></i>
+                        <input type="password" id="loginPass" value="ut001" autocomplete="current-password" class="w-full pl-10 pr-4 py-2.5 border border-sky-200 rounded-xl focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 transition-all bg-white shadow-sm text-slate-800 font-medium" required>
+                    </div>
+                </div>
+                
+                <div id="loginError" class="text-rose-600 text-sm hidden-app bg-rose-50 p-3 rounded-xl border border-rose-200 flex items-center justify-center gap-2">
+                    <i class="fas fa-exclamation-circle"></i> <span data-i18n="loginError">รหัสผู้ใช้หรือรหัสผ่านไม่ถูกต้อง!</span>
+                </div>
+
+                <button type="submit" id="loginBtnElem" class="w-full bg-sky-600 hover:bg-sky-700 text-white font-bold py-3.5 rounded-xl shadow-md hover:shadow-lg transition-all active:scale-[0.98] mt-4 flex justify-center items-center gap-2 text-base">
+                    <i class="fas fa-sign-in-alt"></i> <span data-i18n="loginBtn">เข้าสู่ระบบ</span>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Main Dashboard Application -->
+    <div id="mainApp" class="hidden-app flex-1 flex flex-col h-screen">
+        
+        <header class="bg-white shadow-sm z-30 sticky top-0 no-print border-b border-sky-100">
+            <div class="px-3 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row justify-between items-center gap-3">
+                <div class="flex items-center gap-3 sm:gap-4 w-full sm:w-auto">
+                    <img src="https://i.postimg.cc/rwBR7zL1/message-Image-1787986866051.jpg" onerror="this.src='https://placehold.co/100x50/e0f2fe/0369a1?text=UT'" alt="Logo" class="h-10 lg:h-12 rounded-xl shadow-sm border border-sky-100 p-1 object-contain hidden sm:block">
+                    <div class="overflow-hidden">
+                        <h1 class="text-sm sm:text-base lg:text-lg font-bold text-sky-800 tracking-tight leading-tight whitespace-nowrap" data-i18n="systemName">ระบบบันทึกเบรคดาวน์เครื่องจักร UT (Utility)</h1>
+                        <p class="text-[10px] sm:text-xs text-sky-600/80 font-medium">Able Medical Company Limited</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-3 sm:gap-6 justify-between w-full sm:w-auto">
+                    <div class="flex items-center gap-2">
+                        <!-- Status Online -->
+                        <div class="flex items-center gap-1.5 px-2.5 py-1 bg-sky-50 border border-sky-200 rounded-full shadow-sm" title="System Status: Online">
+                            <div class="w-2 h-2 rounded-full bg-sky-500 animate-pulse shadow-[0_0_5px_#0ea5e9]"></div>
+                            <span class="text-[10px] sm:text-xs font-bold text-sky-700">Online</span>
+                        </div>
+                        <button onclick="toggleLang()" id="langBtn" class="px-2 py-1 sm:px-3 sm:py-1 text-xs font-bold rounded-lg border border-sky-200 bg-sky-50/70 text-sky-700 hover:bg-sky-100 transition-colors shadow-sm">
+                            <i class="fas fa-globe"></i> EN
+                        </button>
+                        <div id="syncIndicator" class="hidden-app text-xs font-semibold text-sky-700 bg-sky-50 px-2 py-1 sm:px-3 sm:py-1 rounded-full flex items-center gap-2 border border-sky-200 shadow-sm">
+                            <i class="fas fa-sync-alt fa-spin text-sky-600"></i> <span class="hidden sm:inline">กำลังซิงค์...</span>
+                        </div>
+                    </div>
+                    
+                    <div class="flex flex-col text-right border-l pl-3 sm:pl-5 border-sky-100 min-w-[80px]">
+                        <span id="clockDate" class="text-xs sm:text-sm font-bold text-sky-900">--</span>
+                        <span id="clockTime" class="text-[10px] sm:text-xs text-sky-600 font-medium">--:--:--</span>
+                    </div>
+
+                    <div class="flex items-center gap-2 border-l pl-3 sm:pl-5 border-sky-100">
+                        <div class="w-7 h-7 lg:w-9 lg:h-9 rounded-full bg-sky-100 border border-sky-300 text-sky-800 flex items-center justify-center font-bold shadow-sm text-xs">UT</div>
+                        <button id="logoutBtn" class="text-slate-400 hover:text-rose-500 transition-colors p-1" title="ออกจากระบบ">
+                            <i class="fas fa-sign-out-alt text-lg lg:text-xl"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Navigation Tabs -->
+            <div class="px-4 sm:px-6 lg:px-8 py-3 flex gap-2 sm:gap-3 overflow-x-auto bg-sky-50/70 border-t border-sky-100 custom-scrollbar items-center">
+                <button onclick="switchTab('summary')" id="tab-summary" class="tab-btn whitespace-nowrap px-4 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm lg:text-base font-bold rounded-xl border-2 border-sky-900 transition-all transform active:scale-95 shadow-[3px_3px_0px_rgba(12,74,110,1)] bg-sky-400 text-white hover:bg-sky-500">
+                    <i class="fas fa-chart-pie mr-1 sm:mr-2"></i> <span data-i18n="tabSummary">หน้าแรก (สรุป UT)</span>
+                </button>
+                <button onclick="switchTab('records')" id="tab-records" class="tab-btn whitespace-nowrap px-4 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm lg:text-base font-bold rounded-xl border-2 border-sky-900 transition-all transform active:scale-95 bg-white text-sky-900 hover:bg-blue-100">
+                    <i class="fas fa-clipboard-list mr-1 sm:mr-2"></i> <span data-i18n="tabRecord">หน้าสอง (บันทึกประวัติ)</span>
+                </button>
+                <button onclick="switchTab('admin')" id="tab-admin" class="tab-btn whitespace-nowrap px-4 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm lg:text-base font-bold rounded-xl border-2 border-sky-900 transition-all transform active:scale-95 bg-white text-sky-900 hover:bg-indigo-100">
+                    <i class="fas fa-cogs mr-1 sm:mr-2"></i> <span data-i18n="tabAdmin">หน้าสาม (ข้อมูลเครื่องจักร)</span>
+                </button>
+            </div>
+        </header>
+
+        <main class="flex-1 overflow-y-auto p-3 sm:p-6 lg:p-8 bg-sky-50/50">
+            
+            <!-- Toolbar & Filters (Global) -->
+            <div class="no-print bg-white p-4 sm:p-5 rounded-2xl shadow-soft mb-6 flex flex-col xl:flex-row xl:items-end justify-between gap-5 border border-sky-100">
+                <div class="grid grid-cols-2 lg:flex lg:flex-wrap items-end gap-3 lg:gap-5 w-full xl:w-auto">
+                    <div class="flex flex-col col-span-1">
+                        <label class="text-xs font-bold text-sky-700 mb-1.5 uppercase tracking-wider" data-i18n="filterYear">ปี</label>
+                        <select id="filterYear" class="border border-sky-200 rounded-xl px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-bold text-slate-700 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-sky-50/40 cursor-pointer transition-all" onchange="updateDateLimits(); refreshData();">
+                        </select>
+                    </div>
+                    <div class="flex flex-col col-span-1">
+                        <label class="text-xs font-bold text-sky-700 mb-1.5 uppercase tracking-wider" data-i18n="filterMonth">เดือน</label>
+                        <select id="filterMonth" class="border border-sky-200 rounded-xl px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-bold text-slate-700 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-sky-50/40 cursor-pointer transition-all" onchange="updateDateLimits(); refreshData();">
+                            <option value="all" data-i18n="mAll">-- ทั้งปี (All Year) --</option>
+                            <option value="0" data-i18n="m1">มกราคม</option>
+                            <option value="1" data-i18n="m2">กุมภาพันธ์</option>
+                            <option value="2" data-i18n="m3">มีนาคม</option>
+                            <option value="3" data-i18n="m4">เมษายน</option>
+                            <option value="4" data-i18n="m5">พฤษภาคม</option>
+                            <option value="5" data-i18n="m6">มิถุนายน</option>
+                            <option value="6" data-i18n="m7">กรกฎาคม</option>
+                            <option value="7" data-i18n="m8">สิงหาคม</option>
+                            <option value="8" data-i18n="m9">กันยายน</option>
+                            <option value="9" data-i18n="m10">ตุลาคม</option>
+                            <option value="10" data-i18n="m11">พฤศจิกายน</option>
+                            <option value="11" data-i18n="m12">ธันวาคม</option>
+                        </select>
+                    </div>
+                    <div class="flex flex-col col-span-2 sm:col-span-1">
+                        <label class="text-xs font-bold text-sky-700 mb-1.5 uppercase tracking-wider" data-i18n="filterDay">ช่วงวันที่</label>
+                        <div class="flex items-center gap-2 bg-sky-50/40 border border-sky-200 rounded-xl p-1">
+                            <input type="number" id="filterStartDay" value="1" min="1" max="31" class="w-full sm:w-16 bg-white px-2 py-1 sm:py-1.5 text-sm font-bold text-center border border-sky-200 rounded-lg outline-none focus:border-sky-500" onchange="refreshData();">
+                            <span class="text-sky-400 text-sm font-bold">-</span>
+                            <input type="number" id="filterEndDay" value="31" min="1" max="31" class="w-full sm:w-16 bg-white px-2 py-1 sm:py-1.5 text-sm font-bold text-center border border-sky-200 rounded-lg outline-none focus:border-sky-500" onchange="refreshData();">
+                        </div>
+                    </div>
+                    <div class="flex flex-col col-span-2 sm:col-span-1 min-w-[150px]">
+                        <label class="text-xs font-bold text-sky-700 mb-1.5 uppercase tracking-wider" data-i18n="filterType">ประเภท</label>
+                        <select id="filterType" class="border border-sky-200 rounded-xl px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-bold text-slate-700 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-sky-50/40 cursor-pointer transition-all" onchange="refreshData();">
+                            <option value="all" data-i18n="typeAll">-- ทั้งหมด (All) --</option>
+                            <option value="Breakdown">Breakdown</option>
+                            <option value="Machine maintenance">Machine maintenance</option>
+                        </select>
+                    </div>
+                    <div class="flex flex-col col-span-2 sm:col-span-1 min-w-[150px]">
+                        <label class="text-xs font-bold text-sky-700 mb-1.5 uppercase tracking-wider" data-i18n="filterStatus">สถานะ</label>
+                        <select id="filterStatus" class="border border-sky-200 rounded-xl px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-bold text-slate-700 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-sky-50/40 cursor-pointer transition-all" onchange="refreshData();">
+                            <option value="all">-- ทั้งหมด (All) --</option>
+                            <option value="แก้ไขแล้ว">แก้ไขแล้ว</option>
+                            <option value="ระหว่างดำเนินการ">ระหว่างดำเนินการ</option>
+                            <option value="ยังไม่แก้ไข">ยังไม่แก้ไข</option>
+                        </select>
+                    </div>
+                    <div class="flex flex-col col-span-2 sm:col-span-1 min-w-[200px]">
+                        <label class="text-xs font-bold text-sky-700 mb-1.5 uppercase tracking-wider" data-i18n="filterMachine">ดูเฉพาะเครื่องจักร</label>
+                        <select id="filterMachine" class="border border-sky-200 rounded-xl px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-bold text-sky-800 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-sky-50 cursor-pointer transition-all" onchange="refreshData();">
+                            <option value="all">-- ทั้งหมด (All) --</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="globalActionsContainer" class="flex flex-wrap items-center gap-2 mt-4 xl:mt-0 pt-4 xl:pt-0 border-t xl:border-t-0 border-sky-100 w-full xl:w-auto justify-end">
+                    <button onclick="resetFilters()" class="px-3 py-2 sm:px-4 sm:py-2.5 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center shadow-sm">
+                        <i class="fas fa-undo mr-1 sm:mr-2 text-sky-500"></i> <span data-i18n="btnReset">รีเซ็ต</span>
+                    </button>
+                    <button onclick="syncData()" class="px-3 py-2 sm:px-4 sm:py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition-all flex items-center">
+                        <i class="fas fa-sync-alt mr-1 sm:mr-2"></i> <span data-i18n="btnSync">ดึงข้อมูล</span>
+                    </button>
+                    <div class="h-8 w-px bg-sky-200 hidden sm:block mx-1"></div>
+                    <button onclick="exportToPDF()" class="px-3 py-2 sm:px-5 sm:py-2.5 bg-rose-500 hover:bg-rose-600 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition-all flex items-center">
+                        <i class="fas fa-file-pdf mr-1 sm:mr-2 text-base sm:text-lg"></i> PDF (สรุป)
+                    </button>
+                    <button onclick="exportToExcel()" class="px-3 py-2 sm:px-5 sm:py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition-all flex items-center">
+                        <i class="fas fa-file-excel mr-1 sm:mr-2 text-base sm:text-lg"></i> Excel
+                    </button>
+                </div>
+            </div>
+
+            <!-- ================= VIEW 1: SUMMARY ================= -->
+            <div id="view-summary" class="space-y-6">
+                <!-- Summary Dashboard Widgets -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 no-print">
+                    <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-soft border border-sky-100 flex items-center justify-between">
+                        <div>
+                            <p class="text-sm font-bold text-slate-500 mb-1" data-i18n="sumTotalCases">จำนวนเบรคดาวน์ทั้งหมด</p>
+                            <h3 class="text-2xl sm:text-3xl font-bold text-sky-600"><span id="widgetTotalCases">0</span> <span class="text-sm text-slate-500 font-medium ml-1">เคส</span></h3>
+                        </div>
+                        <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-sky-100 flex items-center justify-center text-sky-600 text-2xl sm:text-3xl shadow-sm"><i class="fas fa-clipboard-list"></i></div>
+                    </div>
+                    <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-soft border border-sky-100 flex items-center justify-between">
+                        <div>
+                            <p class="text-sm font-bold text-slate-500 mb-1" data-i18n="sumTotalTime">รวมเวลาที่เสีย (นาที)</p>
+                            <h3 class="text-2xl sm:text-3xl font-bold text-rose-600"><span id="widgetTotalTime">0</span> <span class="text-sm text-slate-500 font-medium ml-1">นาที</span></h3>
+                        </div>
+                        <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-rose-100 flex items-center justify-center text-rose-500 text-2xl sm:text-3xl shadow-sm"><i class="fas fa-stopwatch"></i></div>
+                    </div>
+                    <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-soft border border-sky-100 flex flex-col justify-center">
+                        <p class="text-sm font-bold text-slate-500 mb-2" data-i18n="sumStatuses">สรุปจำนวนสถานะ</p>
+                        <div class="flex gap-2 justify-between items-center w-full">
+                            <div class="text-center w-full"><span class="block text-[10px] sm:text-xs font-bold text-sky-700 bg-sky-50 border border-sky-200 px-1 py-1 rounded mb-1 whitespace-nowrap">แก้ไขแล้ว</span> <span id="widgetStatDone" class="font-bold text-slate-800 text-lg sm:text-xl">0</span></div>
+                            <div class="text-center w-full"><span class="block text-[10px] sm:text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1 py-1 rounded mb-1 whitespace-nowrap">ดำเนินการ</span> <span id="widgetStatProg" class="font-bold text-slate-800 text-lg sm:text-xl">0</span></div>
+                            <div class="text-center w-full"><span class="block text-[10px] sm:text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-1 py-1 rounded mb-1 whitespace-nowrap">ยังไม่แก้</span> <span id="widgetStatNotFix" class="font-bold text-slate-800 text-lg sm:text-xl">0</span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Modern Summary Table -->
+                <div class="bg-white rounded-2xl shadow-soft overflow-hidden border border-sky-100">
+                    <div class="bg-sky-50/70 border-b border-sky-100 px-4 sm:px-6 py-4 flex items-center">
+                        <div class="bg-sky-100 text-sky-600 p-2 sm:p-2.5 rounded-xl mr-3 sm:mr-4"><i class="fas fa-table text-base sm:text-lg"></i></div>
+                        <h2 class="text-sky-900 font-bold text-base sm:text-lg tracking-wide" data-i18n="summaryTitle">ตารางสรุปอัตราการเกิดปัญหาเครื่องจักร</h2>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-xs sm:text-sm text-left modern-table whitespace-nowrap">
+                            <thead class="bg-white text-sky-800 border-b-2 border-sky-100 uppercase text-[10px] sm:text-xs tracking-wider sticky top-0 z-10">
+                                <tr>
+                                    <th class="px-4 sm:px-6 py-3 sm:py-4 text-center font-bold w-16" data-i18n="colNo">ลำดับ</th>
+                                    <th class="px-4 sm:px-6 py-3 sm:py-4 font-bold" data-i18n="fMachine">เครื่องจักร</th>
+                                    <th class="px-4 sm:px-6 py-3 sm:py-4 font-bold" data-i18n="fSymptom">อาการที่เสีย</th>
+                                    <th class="px-4 sm:px-6 py-3 sm:py-4 text-right font-bold" data-i18n="colTotalTime">เวลาสูญเสีย (นาที)</th>
+                                    <th class="px-4 sm:px-6 py-3 sm:py-4 text-right font-bold" data-i18n="colPerc">% สัดส่วน</th>
+                                    <th class="px-4 sm:px-6 py-3 sm:py-4 text-right font-bold text-sky-600" data-i18n="colAccum">% สะสม</th>
+                                    <th class="px-4 sm:px-6 py-3 sm:py-4 text-center font-bold" data-i18n="colCount">จำนวนครั้ง</th>
+                                </tr>
+                            </thead>
+                            <tbody id="summaryTableBody" class="divide-y divide-sky-50 bg-white text-slate-700">
+                            </tbody>
+                            <tfoot class="bg-sky-50/70 font-bold text-sky-900 border-t-[3px] border-sky-200">
+                                <tr>
+                                    <td colspan="3" class="px-4 sm:px-6 py-3 sm:py-4 text-right" data-i18n="colTotal">รวมทั้งหมด</td>
+                                    <td id="sumTotalTime" class="px-4 sm:px-6 py-3 sm:py-4 text-right text-rose-600 text-base sm:text-lg">0</td>
+                                    <td id="sumPercent" class="px-4 sm:px-6 py-3 sm:py-4 text-right text-sky-600">100%</td>
+                                    <td class="px-4 sm:px-6 py-3 sm:py-4 text-right">-</td>
+                                    <td id="sumCount" class="px-4 sm:px-6 py-3 sm:py-4 text-center text-base sm:text-lg">0</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+                    <!-- Pie Charts -->
+                    <div class="bg-white rounded-2xl shadow-soft border border-sky-100 overflow-hidden col-span-1 xl:col-span-3 grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-sky-100">
+                        <div class="p-0">
+                            <div class="bg-sky-50/70 border-b border-sky-100 px-4 sm:px-6 py-4 flex items-center justify-between">
+                                <div class="flex items-center">
+                                    <div class="bg-sky-100 text-sky-600 p-2 sm:p-2.5 rounded-xl mr-2 sm:mr-3"><i class="fas fa-chart-pie"></i></div>
+                                    <h2 class="text-sky-900 font-bold text-sm sm:text-lg" data-i18n="pieTitleBD">สัดส่วนเวลาตามเครื่องจักร (Breakdown)</h2>
+                                </div>
+                            </div>
+                            <div class="p-4 sm:p-6 flex justify-center items-center h-[350px]">
+                                <div class="relative w-full h-full max-w-lg mx-auto"><canvas id="pieChartBD"></canvas></div>
+                            </div>
+                        </div>
+                        <div class="p-0">
+                            <div class="bg-sky-50/70 border-b border-sky-100 px-4 sm:px-6 py-4 flex items-center justify-between">
+                                <div class="flex items-center">
+                                    <div class="bg-blue-100 text-blue-600 p-2 sm:p-2.5 rounded-xl mr-2 sm:mr-3"><i class="fas fa-chart-pie"></i></div>
+                                    <h2 class="text-sky-900 font-bold text-sm sm:text-lg" data-i18n="pieTitleLT">สัดส่วนเวลาตามเครื่องจักร (Machine maintenance)</h2>
+                                </div>
+                            </div>
+                            <div class="p-4 sm:p-6 flex justify-center items-center h-[350px]">
+                                <div class="relative w-full h-full max-w-lg mx-auto"><canvas id="pieChartLT"></canvas></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Pareto Breakdown -->
+                    <div class="bg-white rounded-2xl shadow-soft border border-sky-100 overflow-hidden col-span-1 xl:col-span-3">
+                        <div class="bg-sky-50/70 border-b border-sky-100 px-4 sm:px-6 py-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                            <div class="flex items-center">
+                                <div class="bg-sky-100 text-sky-700 p-2 sm:p-2.5 rounded-xl mr-2 sm:mr-3"><i class="fas fa-chart-bar"></i></div>
+                                <h2 class="text-sky-900 font-bold text-sm sm:text-lg tracking-wide" data-i18n="paretoTitleBD">พาเรโต (Pareto) - ประเภท Breakdown</h2>
+                            </div>
+                            <div class="flex items-center gap-2 sm:gap-4 text-[10px] sm:text-xs font-bold bg-white px-2 py-1.5 sm:px-3 sm:py-1.5 rounded-lg border border-sky-200 shadow-sm w-full sm:w-auto">
+                                <div class="flex items-center gap-1 sm:gap-2 text-slate-800"><span class="w-3 h-3 sm:w-3.5 sm:h-3.5 rounded bg-sky-500 border border-sky-600"></span> <span data-i18n="legTime">เวลา (นาที)</span></div>
+                                <div class="flex items-center gap-1 sm:gap-2 text-slate-800"><span class="w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full bg-slate-800"></span> <span data-i18n="legAccum">% สะสม</span></div>
+                            </div>
+                        </div>
+                        <div class="p-2 sm:p-6">
+                            <div class="relative h-[300px] sm:h-[400px] w-full bg-white"><canvas id="paretoChartBD"></canvas></div>
+                        </div>
+                    </div>
+
+                    <!-- Pareto Machine maintenance -->
+                    <div class="bg-white rounded-2xl shadow-soft border border-sky-100 overflow-hidden col-span-1 xl:col-span-3">
+                        <div class="bg-sky-50/70 border-b border-sky-100 px-4 sm:px-6 py-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                            <div class="flex items-center">
+                                <div class="bg-blue-100 text-blue-700 p-2 sm:p-2.5 rounded-xl mr-2 sm:mr-3"><i class="fas fa-chart-bar"></i></div>
+                                <h2 class="text-sky-900 font-bold text-sm sm:text-lg tracking-wide" data-i18n="paretoTitleLT">พาเรโต (Pareto) - ประเภท Machine maintenance</h2>
+                            </div>
+                            <div class="flex items-center gap-2 sm:gap-4 text-[10px] sm:text-xs font-bold bg-white px-2 py-1.5 sm:px-3 sm:py-1.5 rounded-lg border border-sky-200 shadow-sm w-full sm:w-auto">
+                                <div class="flex items-center gap-1 sm:gap-2 text-slate-800"><span class="w-3 h-3 sm:w-3.5 sm:h-3.5 rounded bg-blue-600 border border-blue-700"></span> <span data-i18n="legTime">เวลา (นาที)</span></div>
+                                <div class="flex items-center gap-1 sm:gap-2 text-slate-800"><span class="w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full bg-slate-800"></span> <span data-i18n="legAccum">% สะสม</span></div>
+                            </div>
+                        </div>
+                        <div class="p-2 sm:p-6">
+                            <div class="relative h-[300px] sm:h-[400px] w-full bg-white"><canvas id="paretoChartLT"></canvas></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ================= VIEW 2: RECORDS ================= -->
+            <div id="view-records" class="hidden-app space-y-6">
+                <!-- Collapsible Input Form -->
+                <div class="bg-white rounded-2xl shadow-soft border border-sky-100 p-5 sm:p-8 no-print">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-sky-100 pb-4 mb-5 gap-3 cursor-pointer group" onclick="toggleRecordForm()">
+                        <div class="flex items-center w-full">
+                            <div class="bg-sky-100 text-sky-600 p-2 sm:p-3 rounded-2xl mr-3 sm:mr-4 shadow-sm group-hover:scale-105 transition-transform"><i class="fas fa-plus text-xl"></i></div>
+                            <div class="flex-1">
+                                <h3 class="text-sky-900 font-bold text-lg sm:text-xl" data-i18n="formTitle">บันทึกข้อมูลปัญหาเครื่องจักร</h3>
+                                <p class="text-xs sm:text-sm text-slate-500 font-medium mt-1" data-i18n="formDesc">คลิกเพื่อ ซ่อน/แสดง ฟอร์มบันทึกประวัติการขัดข้อง</p>
+                            </div>
+                            <button type="button" onclick="event.stopPropagation(); document.getElementById('helpModal').classList.remove('hidden-app');" class="mr-3 px-3 py-1.5 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5" title="วิธีการลงข้อมูล">
+                                <i class="fas fa-question-circle"></i> <span class="hidden sm:inline" data-i18n="btnHelp">วิธีการลงข้อมูล</span>
+                            </button>
+                            <i id="formToggleIcon" class="fas fa-chevron-up text-sky-400 text-xl px-2 transition-transform duration-300"></i>
+                        </div>
+                    </div>
+                    
+                    <div id="recordFormContainer" class="transition-all duration-300 overflow-hidden transform origin-top">
+                        <form id="recordForm" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4 sm:gap-5">
+                            <div class="flex flex-col">
+                                <label class="text-xs font-bold text-sky-800 mb-1.5 uppercase" data-i18n="fDate"><i class="far fa-calendar-alt mr-1"></i> วันที่</label>
+                                <input type="date" id="recDate" required class="border border-sky-200 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 text-sm font-medium focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-sky-50/30 focus:bg-white transition-all shadow-sm">
+                            </div>
+                            <div class="flex flex-col">
+                                <label class="text-xs font-bold text-sky-800 mb-1.5 uppercase" data-i18n="fType"><i class="fas fa-tag mr-1"></i> ประเภท</label>
+                                <select id="recType" required class="border border-sky-200 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 text-sm font-bold focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-sky-50/30 focus:bg-white transition-all cursor-pointer shadow-sm" onchange="updateFormMachineDropdown()">
+                                    <option value="Breakdown">Breakdown</option>
+                                    <option value="Machine maintenance">Machine maintenance</option>
+                                </select>
+                            </div>
+                            <div class="flex flex-col">
+                                <label class="text-xs font-bold text-sky-800 mb-1.5 uppercase" data-i18n="fStartTime"><i class="far fa-clock mr-1"></i> เวลาเริ่ม</label>
+                                <input type="time" id="recStartTime" required class="border border-sky-200 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 text-sm font-bold focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-sky-50/30 focus:bg-white transition-all shadow-sm" onchange="autoCalculateDowntime('recStartTime', 'recEndTime', 'recDowntime')">
+                            </div>
+                            <div class="flex flex-col">
+                                <label class="text-xs font-bold text-sky-800 mb-1.5 uppercase" data-i18n="fEndTime"><i class="far fa-clock mr-1"></i> เวลาจบ</label>
+                                <input type="time" id="recEndTime" required class="border border-sky-200 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 text-sm font-bold focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-sky-50/30 focus:bg-white transition-all shadow-sm" onchange="autoCalculateDowntime('recStartTime', 'recEndTime', 'recDowntime')">
+                            </div>
+                            <div class="flex flex-col">
+                                <label class="text-xs font-bold text-sky-800 mb-1.5 uppercase" data-i18n="fDowntime"><i class="fas fa-stopwatch mr-1"></i> เวลาที่เสีย (นาที)</label>
+                                <input type="number" id="recDowntime" min="0" required readonly class="border border-sky-200 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 text-base focus:outline-none bg-slate-100 text-rose-600 font-bold shadow-inner cursor-not-allowed" placeholder="คำนวณอัตโนมัติ">
+                            </div>
+
+                            <!-- Row 2 of Inputs -->
+                            <div class="flex flex-col">
+                                <label class="text-xs font-bold text-sky-800 mb-1.5 uppercase" data-i18n="fMachine"><i class="fas fa-microchip mr-1"></i> เครื่องจักร</label>
+                                <select id="recMachine" required class="border border-sky-200 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 text-sm font-bold focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-sky-50/30 focus:bg-white transition-all cursor-pointer shadow-sm" onchange="updateFormSymptomDropdown()">
+                                </select>
+                            </div>
+                            <div class="flex flex-col">
+                                <label class="text-xs font-bold text-sky-800 mb-1.5 uppercase" data-i18n="fSymptom"><i class="fas fa-exclamation-triangle mr-1"></i> อาการที่เสีย</label>
+                                <select id="recSymptom" required class="border border-sky-200 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 text-sm font-bold focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-sky-50/30 focus:bg-white transition-all cursor-pointer shadow-sm">
+                                    <option value="">-- เลือกเครื่องจักรก่อน --</option>
+                                </select>
+                            </div>
+                            <div class="flex flex-col">
+                                <label class="text-xs font-bold text-sky-800 mb-1.5 uppercase" data-i18n="fRecorder"><i class="fas fa-user-edit mr-1"></i> ผู้บันทึก</label>
+                                <input type="text" id="recRecorder" required class="border border-sky-200 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 text-sm font-medium focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-sky-50/30 focus:bg-white transition-all placeholder-slate-400 shadow-sm" placeholder="ชื่อพนักงาน">
+                            </div>
+                            <div class="flex flex-col">
+                                <label class="text-xs font-bold text-sky-800 mb-1.5 uppercase" data-i18n="fStatus"><i class="fas fa-tasks mr-1"></i> สถานะ</label>
+                                <select id="recStatus" required class="border border-sky-200 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 text-sm font-bold focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-sky-50/30 focus:bg-white transition-all cursor-pointer shadow-sm">
+                                    <option value="แก้ไขแล้ว" data-i18n="sDone">แก้ไขแล้ว</option>
+                                    <option value="ระหว่างดำเนินการ" data-i18n="sProg">ระหว่างดำเนินการ</option>
+                                    <option value="ยังไม่แก้ไข" data-i18n="sNotFix">ยังไม่แก้ไข</option>
+                                </select>
+                            </div>
+                            <div class="flex flex-col xl:col-span-1 justify-end">
+                                <button type="submit" class="w-full h-[52px] sm:h-[50px] bg-sky-600 hover:bg-sky-700 text-white font-bold rounded-xl shadow-[0_4px_14px_0_rgba(2,132,199,0.35)] hover:shadow-[0_6px_20px_rgba(2,132,199,0.25)] transition-all flex items-center justify-center gap-2 text-sm sm:text-base active:scale-[0.99]">
+                                    <i class="fas fa-save text-lg"></i> <span data-i18n="btnSave">บันทึกข้อมูล</span>
+                                </button>
+                            </div>
+
+                            <!-- Row 3 of Inputs: รายละเอียดอาการเพิ่มเติม & รายละเอียดการแก้ไข -->
+                            <div class="flex flex-col md:col-span-1 xl:col-span-2">
+                                <label class="text-xs font-bold text-amber-800 mb-1.5 uppercase" data-i18n="fSymptomDetails"><i class="fas fa-exclamation-circle mr-1 text-amber-500"></i> รายละเอียดอาการเพิ่มเติม</label>
+                                <input type="text" id="recSymptomDetails" class="border border-amber-200 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 text-sm font-medium focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 outline-none bg-amber-50/30 focus:bg-white transition-all placeholder-slate-400 shadow-sm" placeholder="ระบุรายละเอียดอาการเพิ่มเติม (ถ้ามี)">
+                            </div>
+                            <div class="flex flex-col md:col-span-1 xl:col-span-3">
+                                <label class="text-xs font-bold text-sky-800 mb-1.5 uppercase" data-i18n="fFixDetails"><i class="fas fa-tools mr-1"></i> รายละเอียดการแก้ไข</label>
+                                <input type="text" id="recFixDetails" class="border border-sky-200 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 text-sm font-medium focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-sky-50/30 focus:bg-white transition-all placeholder-slate-400 shadow-sm" placeholder="ระบุรายละเอียดการแก้ไข (ถ้ามี)">
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Records History Table -->
+                <div class="bg-white rounded-2xl shadow-soft border border-sky-100 overflow-hidden">
+                    <div class="bg-sky-50/70 border-b border-sky-100 px-4 sm:px-6 py-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 no-print">
+                        <div class="flex items-center">
+                            <h3 class="text-sky-900 font-bold text-base sm:text-lg flex items-center"><i class="fas fa-history mr-2 sm:mr-3 text-sky-500"></i> <span data-i18n="historyTitle">ประวัติข้อมูลการเกิดปัญหา</span></h3>
+                            <span class="text-[10px] sm:text-xs font-bold text-sky-700 bg-sky-100 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg border border-sky-200 ml-3 hidden sm:inline-block"><i class="fas fa-filter mr-1"></i> <span data-i18n="histSub">ใช้ตัวกรองจากแถบด้านบน</span></span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="printRecordsTable()" class="px-3 py-2 bg-rose-500 hover:bg-rose-600 text-white rounded-lg text-xs font-bold shadow-sm transition-all flex items-center">
+                                <i class="fas fa-print mr-1.5"></i> พิมพ์ PDF (ตาราง)
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="overflow-x-auto max-h-[500px] sm:max-h-[600px] custom-scrollbar">
+                        <table class="w-full text-xs sm:text-sm text-left modern-table whitespace-nowrap">
+                            <thead class="bg-white text-sky-800 border-b-2 border-sky-100 uppercase text-[10px] sm:text-xs tracking-wider sticky top-0 z-10 shadow-sm">
+                                <tr>
+                                    <th class="px-4 sm:px-6 py-3 sm:py-4 text-center w-12" data-i18n="colNo">ลำดับ</th>
+                                    <th class="px-4 sm:px-6 py-3 sm:py-4" data-i18n="fDate">วันที่</th>
+                                    <th class="px-4 sm:px-6 py-3 sm:py-4" data-i18n="fType">ประเภท</th>
+                                    <th class="px-4 sm:px-6 py-3 sm:py-4 text-center" data-i18n="fTimeStr">เวลา (เริ่ม - จบ)</th>
+                                    <th class="px-4 sm:px-6 py-3 sm:py-4" data-i18n="fMachine">เครื่องจักร</th>
+                                    <th class="px-4 sm:px-6 py-3 sm:py-4" data-i18n="fSymptom">อาการที่เสีย</th>
+                                    <th class="px-4 sm:px-6 py-3 sm:py-4 text-right" data-i18n="fDowntime">เสียเวลา (นาที)</th>
+                                    <th class="px-4 sm:px-6 py-3 sm:py-4" data-i18n="fRecorder">ผู้บันทึก</th>
+                                    <th class="px-4 sm:px-6 py-3 sm:py-4 text-center" data-i18n="fStatus">สถานะ</th>
+                                    <th class="px-4 sm:px-6 py-3 sm:py-4 text-center action-col"><i class="fas fa-cog text-sky-400"></i></th>
+                                </tr>
+                            </thead>
+                            <tbody id="recordsTableBody" class="divide-y divide-sky-50 bg-white">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ================= VIEW 3: ADMIN (Master Data) ================= -->
+            <div id="view-admin" class="hidden-app space-y-6">
+                <div class="bg-white rounded-2xl shadow-soft border border-sky-100 p-5 sm:p-8">
+                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center border-b border-sky-100 pb-4 mb-5 gap-4">
+                        <div class="flex items-center">
+                            <div class="bg-sky-100 text-sky-600 p-2 sm:p-2.5 rounded-xl mr-3 sm:mr-4"><i class="fas fa-database text-lg sm:text-xl"></i></div>
+                            <div>
+                                <h3 class="text-sky-900 font-bold text-lg sm:text-xl" data-i18n="adminTitle">การจัดการข้อมูลหลัก (Admin)</h3>
+                                <p class="text-xs sm:text-sm text-slate-500 font-medium mt-1" data-i18n="adminDesc">ตั้งค่ารายชื่อเครื่องจักรและอาการเสีย (ซิงค์อัตโนมัติ)</p>
+                            </div>
+                        </div>
+                        
+                        <div class="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+                            <select id="adminTypeSelect" class="w-full sm:w-auto px-4 py-2.5 border border-sky-200 rounded-xl text-sm font-bold text-sky-900 bg-sky-50/60 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none transition-all cursor-pointer shadow-sm" onchange="renderMasterDataAdmin()">
+                                <option value="Breakdown">⚙️ รายการสำหรับ Breakdown</option>
+                                <option value="Machine maintenance">⏱️ รายการสำหรับ Machine maintenance</option>
+                            </select>
+                            
+                            <button onclick="promptAddMachine()" class="px-4 sm:px-5 py-2.5 sm:py-3 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition-all flex items-center justify-center no-print w-full sm:w-auto">
+                                <i class="fas fa-plus mr-2"></i> <span data-i18n="btnAddMC">เพิ่มเครื่องจักรใหม่</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="masterDataContainer" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-6">
+                    </div>
+                </div>
+            </div>
+
+        </main>
+        
+        <footer class="bg-white border-t border-sky-100 py-2.5 text-center z-20 no-print flex-shrink-0 overflow-hidden flex items-center w-full">
+            <div class="w-full whitespace-nowrap">
+                <p class="text-[12px] sm:text-sm font-bold text-sky-900 tracking-wide animate-marquee inline-block"><i class="fas fa-code-branch mr-1 text-sky-600"></i> <span data-i18n="footerText">พัฒนาโดย แผนก PE (Utility) | Able Medical Company Limited</span></p>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        let currentLang = 'th';
+        let paretoChartBDInstance = null;
+        let paretoChartLTInstance = null;
+        let pieChartBDInstance = null;
+        let pieChartLTInstance = null;
+        
+        const GS_URL = 'https://script.google.com/macros/s/AKfycbzztkUMVbvxIoUUmw_feBCmOkF3h1blhkmnqoQVrf36CCYy1brGKlU1j3zio_vya6Ko/exec';
+        const SHEET_URL = 'https://docs.google.com/spreadsheets/d/1cXwrXmQHDQR05tpV4mQi5ybvN965qAczJo6QEKDWje8/edit?gid=0#gid=0';
+
+        // ข้อมูลตั้งต้นสำหรับทดสอบแสดงผลทันทีหากยังไม่ได้เชื่อมต่อ Cloud
+        let masterData = {
+            "Breakdown": [
+                { id: "1", machine: "Chiller No.1", symptoms: ["High Pressure Alarm", "น้ำรั่วซึมท่อส่ง", "ปั๊มน้ำไม่ทำงาน", "อื่นๆ"] },
+                { id: "2", machine: "Air Compressor No.2", symptoms: ["Overheat", "Oil Filter ตัน", "แรงดันลมตก", "อื่นๆ"] },
+                { id: "3", machine: "RO Water System", symptoms: ["ค่า Conductivity สูง", "ปั๊ม Feed ตัดการทำงาน", "อื่นๆ"] }
+            ],
+            "Machine maintenance": [
+                { id: "4", machine: "Chiller No.1", symptoms: ["ล้าง Condenser ประจำเดือน", "ตรวจเช็คระดับน้ำยา", "อื่นๆ"] },
+                { id: "5", machine: "Air Compressor No.2", symptoms: ["เปลี่ยนถ่ายน้ำมันเครื่อง", "ทำความสะอาดไส้กรองอากาศ", "อื่นๆ"] }
+            ]
+        };
+
+        let records = [
+            {
+                id: "demo-1",
+                date: new Date().toISOString().split('T')[0],
+                type: "Breakdown",
+                startTime: "08:30",
+                endTime: "09:15",
+                machine: "Chiller No.1",
+                symptom: "High Pressure Alarm",
+                symptomDetails: "อุณหภูมิน้ำระบายความร้อนสูงเกิน 38 องศาเซลเซียส บริเวณ Cooling Tower",
+                downtime: 45,
+                recorder: "สมชาย (PE)",
+                status: "แก้ไขแล้ว",
+                fixDetails: "ล้างตะแกรง Cooling Tower และไล่อากาศในระบบท่อ"
+            },
+            {
+                id: "demo-2",
+                date: new Date().toISOString().split('T')[0],
+                type: "Breakdown",
+                startTime: "10:00",
+                endTime: "10:30",
+                machine: "Air Compressor No.2",
+                symptom: "แรงดันลมตก",
+                symptomDetails: "แรงดันลมในไลน์ผลิตลดลงเหลือ 5.2 Bar ชั่วขณะ",
+                downtime: 30,
+                recorder: "วิชัย (UT)",
+                status: "ระหว่างดำเนินการ",
+                fixDetails: "กำลังตรวจสอบวาล์วระบายลมอัตโนมัติ (Auto Drain)"
+            },
+            {
+                id: "demo-3",
+                date: new Date().toISOString().split('T')[0],
+                type: "Machine maintenance",
+                startTime: "13:00",
+                endTime: "14:00",
+                machine: "Chiller No.1",
+                symptom: "ล้าง Condenser ประจำเดือน",
+                symptomDetails: "",
+                downtime: 60,
+                recorder: "สมชาย (PE)",
+                status: "แก้ไขแล้ว",
+                fixDetails: "ดำเนินการล้างทำความสะอาดเรียบร้อยตามแผน PM"
+            }
+        ];
+
+        const langDict = {
+            th: {
+                loading: "กำลังโหลดระบบ...", systemName: "ระบบบันทึกเบรคดาวน์เครื่องจักร UT (Utility)", loginDesc: "กรุณาเข้าสู่ระบบเพื่อดำเนินการต่อ",
+                username: "รหัสพนักงาน (ID)", password: "รหัสผ่าน", loginBtn: "เข้าสู่ระบบ", loginError: "รหัสผู้ใช้หรือรหัสผ่านไม่ถูกต้อง!",
+                tabSummary: "หน้าแรก (สรุป UT)", tabRecord: "หน้าสอง (บันทึกประวัติ)", tabAdmin: "หน้าสาม (ข้อมูลเครื่องจักร)",
+                filterYear: "ปี", filterMonth: "เดือน", filterDay: "ช่วงวันที่", filterMachine: "ดูเฉพาะเครื่องจักร", filterStatus: "สถานะ", filterType: "ประเภท", typeAll: "-- ทั้งหมด (All) --",
+                btnReset: "รีเซ็ต", btnSync: "ดึงข้อมูล", summaryTitle: "ตารางสรุปอัตราการเกิดปัญหาเครื่องจักร",
+                colNo: "ลำดับ", fMachine: "เครื่องจักร", fSymptom: "อาการที่เสีย", fSymptomDetails: "รายละเอียดอาการเพิ่มเติม", colTotalTime: "เวลาสูญเสีย(นาที)",
+                colPerc: "% สัดส่วน", colAccum: "% สะสม", colCount: "จำนวนครั้ง", colTotal: "รวมทั้งหมด",
+                pieTitleBD: "สัดส่วนเวลาตามเครื่องจักร (Breakdown)", pieTitleLT: "สัดส่วนเวลาตามเครื่องจักร (Machine maintenance)", paretoTitleBD: "พาเรโต (Pareto) - ประเภท Breakdown", paretoTitleLT: "พาเรโต (Pareto) - ประเภท Machine maintenance",
+                legTime: "เวลา (นาที)", legAccum: "% สะสม", formTitle: "บันทึกข้อมูลปัญหาเครื่องจักร", formDesc: "คลิกเพื่อ ซ่อน/แสดง ฟอร์มบันทึกประวัติการขัดข้อง",
+                fType: "ประเภท", fStartTime: "เวลาเริ่ม", fEndTime: "เวลาจบ", fTimeStr: "เวลา (เริ่ม - จบ)", typeBD: "Breakdown", typeLT: "Machine maintenance",
+                fDate: "วันที่ (วัน/เดือน/ปี)", fTime: "เวลา (HH:mm)", fDowntime: "เวลาที่เสีย (นาที)", fRecorder: "ผู้บันทึก",
+                fStatus: "สถานะ", fFixDetails: "รายละเอียดการแก้ไข", btnSave: "บันทึกข้อมูล", btnHelp: "วิธีการลงข้อมูล", btnUpdate: "อัปเดตข้อมูล", editTitle: "แก้ไขข้อมูล",
+                historyTitle: "ประวัติข้อมูลการเกิดปัญหา", histSub: "ใช้ตัวกรองจากแถบด้านบน",
+                sDone: "แก้ไขแล้ว", sNotFix: "ยังไม่แก้ไข", sProg: "ระหว่างดำเนินการ",
+                adminTitle: "การจัดการข้อมูลหลัก (Admin)", adminDesc: "ตั้งค่ารายชื่อเครื่องจักรและอาการเสียแยกระหว่างหมวดหมู่", btnAddMC: "เพิ่มเครื่องจักรใหม่",
+                footerText: "พัฒนาโดย แผนก PE (Utility) | Able Medical Company Limited",
+                btnCancel: "ยกเลิก", btnConfirm: "ตกลง",
+                mAll: "-- ทั้งปี (All Year) --",
+                m1: "มกราคม", m2: "กุมภาพันธ์", m3: "มีนาคม", m4: "เมษายน", m5: "พฤษภาคม", m6: "มิถุนายน",
+                m7: "กรกฎาคม", m8: "สิงหาคม", m9: "กันยายน", m10: "ตุลาคม", m11: "พฤศจิกายน", m12: "ธันวาคม",
+                helpTitle: "วิธีการลงข้อมูล", help1: "ระบบจะดึงวันที่และเวลาปัจจุบัน (ประเทศไทย) ให้อัตโนมัติ", help2: "เลือก เครื่องจักร ที่เกิดปัญหาขัดข้อง",
+                help3: "เลือก อาการที่เสีย และกรอกรายละเอียดอาการเพิ่มเติม (ถ้ามี)", help4: "ระบุ เวลาเริ่ม และ เวลาจบ เพื่อให้ระบบคำนวณอัตโนมัติ", help5: "ระบุสถานะ และกดปุ่ม บันทึกข้อมูล ได้ทันที",
+                sumTotalCases: "จำนวนรายการทั้งหมด", sumTotalTime: "รวมเวลาที่เสีย (นาที)", sumStatuses: "สรุปจำนวนสถานะ"
+            },
+            en: {
+                loading: "Loading System...", systemName: "Machine Breakdown System UT (Utility)", loginDesc: "Please login to continue",
+                username: "Employee ID", password: "Password", loginBtn: "Login", loginError: "Invalid ID or Password!",
+                tabSummary: "Summary (UT)", tabRecord: "Records", tabAdmin: "Master Data",
+                filterYear: "Year", filterMonth: "Month", filterDay: "Date Range", filterMachine: "Filter Machine", filterStatus: "Status", filterType: "Type", typeAll: "-- All --",
+                btnReset: "Reset", btnSync: "Sync Data", summaryTitle: "BREAKDOWN SUMMARY TABLE",
+                colNo: "No.", fMachine: "Machine", fSymptom: "Symptom", fSymptomDetails: "Additional Symptom Details", colTotalTime: "Downtime (min)",
+                colPerc: "% Ratio", colAccum: "% Accum.", colCount: "Count", colTotal: "Total",
+                pieTitleBD: "Downtime by Machine (Breakdown)", pieTitleLT: "Downtime by Machine (Machine maintenance)", paretoTitleBD: "Pareto Chart - Breakdown", paretoTitleLT: "Pareto Chart - Machine maintenance",
+                legTime: "Time (min)", legAccum: "% Accum", formTitle: "Record Details", formDesc: "Click to toggle record form",
+                fType: "Record Type", fStartTime: "Start Time", fEndTime: "End Time", fTimeStr: "Time (Start - End)", typeBD: "Breakdown", typeLT: "Machine maintenance",
+                fDate: "Date (DD/MM/YYYY)", fTime: "Time (HH:mm)", fDowntime: "Downtime (min)", fRecorder: "Recorder",
+                fStatus: "Status", fFixDetails: "Fix Details", btnSave: "Save Record", btnHelp: "How to use", btnUpdate: "Update", editTitle: "Edit Record",
+                historyTitle: "Records History", histSub: "Filtered by top bar",
+                sDone: "Fixed", sNotFix: "Not Fixed", sProg: "In Progress",
+                adminTitle: "Master Data Management", adminDesc: "Setup Machines and Symptoms by categories", btnAddMC: "Add New Machine",
+                footerText: "Developed by PE (Utility) | Able Medical Company Limited",
+                btnCancel: "Cancel", btnConfirm: "Confirm",
+                mAll: "-- All Year --",
+                m1: "Jan", m2: "Feb", m3: "Mar", m4: "Apr", m5: "May", m6: "Jun", m7: "Jul", m8: "Aug", m9: "Sep", m10: "Oct", m11: "Nov", m12: "Dec",
+                helpTitle: "How to Input Data", help1: "System auto-fetches current Thai date & time.", help2: "Select the broken Machine.",
+                help3: "Select the Symptom and enter additional details (if any).", help4: "Select Start Time and End Time to auto-calculate.", help5: "Set status and click Save.",
+                sumTotalCases: "Total Records", sumTotalTime: "Total Downtime (min)", sumStatuses: "Status Summary"
+            }
+        };
+
+        function showToast(message, type = 'success') {
+            const toastContainer = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const icon = type === 'success'
+                ? '<i class="fas fa-check-circle text-sky-500 text-xl"></i>'
+                : '<i class="fas fa-times-circle text-rose-500 text-xl"></i>';
+            const borderColor = type === 'success' ? 'border-sky-500' : 'border-rose-500';
+            toast.className = `bg-white px-5 py-4 rounded-xl shadow-[0_10px_40px_-10px_rgba(2,132,199,0.25)] border-l-4 ${borderColor} flex items-center gap-3 transform transition-all duration-300 translate-x-full opacity-0 pointer-events-auto`;
+            toast.innerHTML = `${icon} <span class="font-bold text-slate-700 text-sm">${message}</span>`;
+            toastContainer.appendChild(toast);
+            requestAnimationFrame(() => toast.classList.remove('translate-x-full', 'opacity-0'));
+            setTimeout(() => { toast.classList.add('translate-x-full', 'opacity-0'); setTimeout(() => toast.remove(), 300); }, 3000);
+        }
+
+        const pieLabelsPlugin = {
+            id: 'pieLabelsOutside',
+            afterDraw: (chart) => {
+                if (chart.config.type !== 'doughnut' && chart.config.type !== 'pie') return;
+                const ctx = chart.ctx; ctx.save(); ctx.font = 'bold 12px Prompt'; ctx.textBaseline = 'middle';
+                const dataset = chart.config.data.datasets[0]; const meta = chart.getDatasetMeta(0);
+                const data = dataset.data; const total = data.reduce((a, b) => a + b, 0);
+
+                meta.data.forEach((element, index) => {
+                    if (data[index] === 0) return; 
+                    const label = chart.config.data.labels[index];
+                    const percent = ((data[index] / total) * 100).toFixed(1) + '%';
+                    const text = `${label} (${percent})`;
+                    const angle = (element.startAngle + element.endAngle) / 2;
+                    const radius = element.outerRadius;
+                    const x1 = element.x + Math.cos(angle) * radius; const y1 = element.y + Math.sin(angle) * radius;
+                    const lineLength = 15; const x2 = element.x + Math.cos(angle) * (radius + lineLength); const y2 = element.y + Math.sin(angle) * (radius + lineLength);
+                    const isRightSide = Math.cos(angle) > 0; const textOffset = 15;
+                    const x3 = x2 + (isRightSide ? textOffset : -textOffset);
+                    
+                    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineTo(x3, y2);
+                    ctx.strokeStyle = '#0369a1'; ctx.lineWidth = 1; ctx.stroke();
+                    ctx.fillStyle = '#0c4a6e'; ctx.textAlign = isRightSide ? 'left' : 'right';
+                    ctx.fillText(text, x3 + (isRightSide ? 4 : -4), y2);
+                });
+                ctx.restore();
+            }
+        };
+
+        function getThaiTime() {
+            const d = new Date(); const utc = d.getTime() + (d.getTimezoneOffset() * 60000); return new Date(utc + (3600000 * 7));
+        }
+
+        function startClock() {
+            setInterval(() => {
+                const now = getThaiTime();
+                const dOpts = { year: 'numeric', month: 'short', day: 'numeric' };
+                document.getElementById('clockDate').innerText = now.toLocaleDateString(currentLang==='th'?'th-TH':'en-US', dOpts);
+                document.getElementById('clockTime').innerText = now.toLocaleTimeString('en-US', { hour12: false });
+            }, 1000);
+        }
+
+        function toggleLang() {
+            currentLang = currentLang === 'th' ? 'en' : 'th';
+            document.getElementById('langBtn').innerHTML = currentLang === 'th' ? '<i class="fas fa-globe"></i> EN' : '<i class="fas fa-globe"></i> TH';
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if(langDict[currentLang][key]) el.innerHTML = langDict[currentLang][key];
+            });
+            refreshData(); updateFormMachineDropdown(); 
+        }
+        
+        function toggleRecordForm() {
+            const container = document.getElementById('recordFormContainer');
+            const icon = document.getElementById('formToggleIcon');
+            if (container.classList.contains('h-0') || container.style.maxHeight === '0px') {
+                container.style.maxHeight = container.scrollHeight + "px";
+                container.classList.remove('h-0', 'opacity-0');
+                container.classList.add('mt-5');
+                icon.classList.replace('fa-chevron-down', 'fa-chevron-up');
+                setTimeout(() => { container.style.maxHeight = 'none'; }, 300);
+            } else {
+                container.style.maxHeight = container.scrollHeight + "px";
+                setTimeout(() => { container.style.maxHeight = '0px'; }, 10);
+                container.classList.remove('mt-5');
+                container.classList.add('opacity-0');
+                icon.classList.replace('fa-chevron-up', 'fa-chevron-down');
+            }
+        }
+
+        let modalResolve = null;
+        function showModal({ type, title, message, icon = '<i class="fas fa-info-circle text-sky-500"></i>', showInput = false, inputVal = '' }) {
+            return new Promise(resolve => {
+                document.getElementById('modalTitle').innerHTML = title; document.getElementById('modalMessage').innerHTML = message;
+                document.getElementById('modalIcon').innerHTML = icon;
+                const inputEl = document.getElementById('modalInput');
+                if(showInput) { inputEl.classList.remove('hidden-app'); inputEl.value = inputVal; inputEl.focus(); } 
+                else { inputEl.classList.add('hidden-app'); }
+
+                const btnCancel = document.getElementById('modalBtnCancel'), btnConfirm = document.getElementById('modalBtnConfirm');
+                btnConfirm.className = "flex-1 px-4 py-2.5 text-white rounded-xl transition-all text-sm font-bold shadow-md hover:shadow-lg bg-sky-600 hover:bg-sky-700";
+
+                if(type === 'alert') { btnCancel.classList.add('hidden-app'); } 
+                else { 
+                    btnCancel.classList.remove('hidden-app');
+                    if(type === 'delete') { btnConfirm.classList.replace('bg-sky-600', 'bg-rose-600'); btnConfirm.classList.replace('hover:bg-sky-700', 'hover:bg-rose-700'); }
+                }
+                document.getElementById('customModal').classList.remove('hidden-app');
+                modalResolve = resolve;
+            });
+        }
+        function closeModal() { document.getElementById('customModal').classList.add('hidden-app'); }
+        document.getElementById('modalBtnCancel').addEventListener('click', () => { closeModal(); if(modalResolve) modalResolve(null); });
+        document.getElementById('modalBtnConfirm').addEventListener('click', () => {
+            const inputEl = document.getElementById('modalInput');
+            const val = inputEl.classList.contains('hidden-app') ? true : inputEl.value;
+            closeModal(); if(modalResolve) modalResolve(val);
+        });
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            Chart.register(ChartDataLabels);
+            const yearSelect = document.getElementById('filterYear'); const currentYear = getThaiTime().getFullYear();
+            for(let y = currentYear - 1; y <= currentYear + 4; y++) yearSelect.add(new Option(y, y));
+
+            setTimeout(() => {
+                document.getElementById('loadingOverlay').classList.add('opacity-0');
+                setTimeout(() => { document.getElementById('loadingOverlay').classList.add('hidden-app'); document.getElementById('loginScreen').classList.remove('hidden-app'); }, 500);
+            }, 600);
+
+            startClock(); setDefaultFilters(); await fetchMasterDataFromCloud(); 
+        });
+
+        async function fetchMasterDataFromCloud() {
+            try {
+                let res = await fetch(GS_URL + '?action=getMasterData'); 
+                let json = await res.json();
+                if(json.status === 'success') {
+                    if (Array.isArray(json.data)) {
+                        masterData = { "Breakdown": json.data, "Machine maintenance": json.data };
+                    } else if ((json.data["Breakdown"] && json.data["Breakdown"].length > 0) || (json.data["Machine maintenance"] && json.data["Machine maintenance"].length > 0)) {
+                        masterData = {
+                            "Breakdown": json.data["Breakdown"] || [],
+                            "Machine maintenance": json.data["Machine maintenance"] || []
+                        };
+                    }
+                }
+            } catch (e) { console.warn("Using local masterData fallback:", e); }
+            renderMasterDataAdmin(); updateGlobalMachineFilter(); updateFormMachineDropdown();
+        }
+
+        async function syncMasterDataToCloud(showNotif = true) {
+            const params = new URLSearchParams(); params.append('action', 'saveMasterData'); params.append('data', JSON.stringify(masterData));
+            try {
+                await fetch(GS_URL, { method: 'POST', body: params });
+                if(showNotif) {
+                    const indicator = document.getElementById('syncIndicator'); indicator.classList.remove('hidden-app');
+                    indicator.innerHTML = '<i class="fas fa-check-circle text-sky-500"></i> <span class="hidden sm:inline text-sky-800 font-bold">อัปเดต Master Data แล้ว</span>';
+                    setTimeout(() => indicator.classList.add('hidden-app'), 3000);
+                }
+            } catch (e) { console.error("Error saving master data:", e); }
+        }
+
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('loginId').value.trim().toLowerCase();
+            const pass = document.getElementById('loginPass').value.trim().toLowerCase();
+            const btn = document.getElementById('loginBtnElem');
+
+            if (id === 'peut' && pass === 'ut001') {
+                document.getElementById('loginError').classList.add('hidden-app');
+                btn.innerHTML = '<i class="fas fa-check-circle text-xl"></i> <span>เข้าสู่ระบบสำเร็จ</span>';
+                btn.classList.replace('bg-sky-600', 'bg-sky-500');
+                btn.classList.replace('hover:bg-sky-700', 'hover:bg-sky-600');
+                showToast(currentLang === 'th' ? 'เข้าสู่ระบบสำเร็จ' : 'Login Successful', 'success');
+                setTimeout(async () => {
+                    document.getElementById('loginScreen').classList.add('hidden-app');
+                    document.getElementById('mainApp').classList.remove('hidden-app');
+                    btn.innerHTML = '<i class="fas fa-sign-in-alt"></i> <span data-i18n="loginBtn">เข้าสู่ระบบ</span>';
+                    btn.classList.replace('bg-sky-500', 'bg-sky-600');
+                    btn.classList.replace('hover:bg-sky-600', 'hover:bg-sky-700');
+                    syncData(); 
+                }, 500);
+            } else {
+                document.getElementById('loginError').classList.remove('hidden-app');
+                showToast(currentLang === 'th' ? 'รหัสผ่านไม่ถูกต้อง' : 'Invalid Credentials', 'error');
+            }
+        });
+
+        document.getElementById('logoutBtn').addEventListener('click', () => {
+            document.getElementById('mainApp').classList.add('hidden-app');
+            document.getElementById('loginScreen').classList.remove('hidden-app');
+            document.getElementById('loginForm').reset();
+            document.getElementById('loginError').classList.add('hidden-app');
+        });
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('bg-sky-400', 'bg-blue-400', 'bg-indigo-400', 'shadow-[3px_3px_0px_rgba(12,74,110,1)]', 'text-white');
+                btn.classList.add('bg-white', 'text-sky-900');
+            });
+            const activeBtn = document.getElementById(`tab-${tabId}`);
+            activeBtn.classList.remove('bg-white', 'text-sky-900');
+            activeBtn.classList.add('shadow-[3px_3px_0px_rgba(12,74,110,1)]', 'text-white');
+            if (tabId === 'summary') activeBtn.classList.add('bg-sky-400');
+            if (tabId === 'records') activeBtn.classList.add('bg-blue-400');
+            if (tabId === 'admin') activeBtn.classList.add('bg-indigo-400');
+
+            document.getElementById('view-summary').classList.add('hidden-app');
+            document.getElementById('view-records').classList.add('hidden-app');
+            document.getElementById('view-admin').classList.add('hidden-app');
+            document.getElementById(`view-${tabId}`).classList.remove('hidden-app');
+            
+            const globalActions = document.getElementById('globalActionsContainer');
+            if(tabId === 'summary') { globalActions.classList.remove('hidden-app'); refreshData(); } 
+            else { globalActions.classList.add('hidden-app'); }
+        }
+
+        function updateDateLimits() {
+            const mVal = document.getElementById('filterMonth').value;
+            const startDayInput = document.getElementById('filterStartDay'), endDayInput = document.getElementById('filterEndDay');
+            if (mVal === 'all') {
+                startDayInput.disabled = true; endDayInput.disabled = true;
+                startDayInput.classList.add('opacity-50', 'cursor-not-allowed'); endDayInput.classList.add('opacity-50', 'cursor-not-allowed');
+                return;
+            } else {
+                startDayInput.disabled = false; endDayInput.disabled = false;
+                startDayInput.classList.remove('opacity-50', 'cursor-not-allowed'); endDayInput.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+            const year = parseInt(document.getElementById('filterYear').value), month = parseInt(mVal);
+            const maxDays = new Date(year, month + 1, 0).getDate();
+            startDayInput.max = maxDays; endDayInput.max = maxDays;
+            if(parseInt(startDayInput.value) > maxDays) startDayInput.value = maxDays;
+            if(parseInt(endDayInput.value) > maxDays) endDayInput.value = maxDays;
+        }
+
+        function setDefaultFilters() {
+            const now = getThaiTime();
+            document.getElementById('filterYear').value = now.getFullYear(); document.getElementById('filterMonth').value = now.getMonth(); 
+            updateDateLimits();
+            document.getElementById('filterStartDay').value = 1; document.getElementById('filterEndDay').value = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+            document.getElementById('filterMachine').value = "all";
+            document.getElementById('filterStatus').value = "all";
+            document.getElementById('filterType').value = "all";
+            
+            const localISODate = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0') + '-' + String(now.getDate()).padStart(2,'0');
+            const localTimeStr = String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0');
+            document.getElementById('recDate').value = localISODate; 
+            document.getElementById('recStartTime').value = localTimeStr;
+            document.getElementById('recEndTime').value = localTimeStr;
+            document.getElementById('recDowntime').value = 0;
+            document.getElementById('recType').value = "Breakdown";
+
+            // อัปเดตวันที่ข้อมูลตัวอย่างให้ตรงกับเดือนปัจจุบัน
+            records.forEach(r => {
+                if (r.id.startsWith('demo-')) r.date = localISODate;
+            });
+        }
+
+        function resetFilters() { setDefaultFilters(); refreshData(); }
+
+        function autoCalculateDowntime(startId, endId, outputId) {
+            const startVal = document.getElementById(startId).value;
+            const endVal = document.getElementById(endId).value;
+            const outputEl = document.getElementById(outputId);
+            
+            if(!startVal || !endVal) { outputEl.value = 0; return; }
+
+            const [sh, sm] = startVal.split(':').map(Number);
+            const [eh, em] = endVal.split(':').map(Number);
+
+            let startMin = (sh * 60) + sm;
+            let endMin = (eh * 60) + em;
+            if (endMin < startMin) endMin += 24 * 60;
+
+            outputEl.value = endMin - startMin;
+        }
+
+        function getFilteredRecords() {
+            const y = parseInt(document.getElementById('filterYear').value), mVal = document.getElementById('filterMonth').value;
+            const startD = parseInt(document.getElementById('filterStartDay').value), endD = parseInt(document.getElementById('filterEndDay').value);
+            const selMachine = document.getElementById('filterMachine').value;
+            const selStatus = document.getElementById('filterStatus').value;
+            const selType = document.getElementById('filterType').value;
+
+            return records.filter(rec => {
+                let recY, recM, recD;
+                if(rec.date.includes('/')) {
+                    [recD, recM, recY] = rec.date.split('/').map(Number);
+                } else {
+                    const pureDateStr = rec.date.split('T')[0];
+                    [recY, recM, recD] = pureDateStr.split('-').map(Number);
+                }
+
+                let isDateMatch = false;
+                if (mVal === "all") isDateMatch = (recY === y);
+                else { const m = parseInt(mVal); isDateMatch = (recY === y) && (recM - 1 === m) && (recD >= startD) && (recD <= endD); }
+                const isMachineMatch = (selMachine === "all") || (rec.machine === selMachine);
+                const isTypeMatch = (selType === "all") || ((rec.type || 'Breakdown') === selType);
+                
+                const isStatusMatch = (selStatus === "all") || (rec.status === selStatus) || 
+                                      (selStatus === "แก้ไขแล้ว" && rec.status === "เสร็จ") || 
+                                      (selStatus === "ระหว่างดำเนินการ" && rec.status === "กำลังดำเนินการ") || 
+                                      (selStatus === "ยังไม่แก้ไข" && rec.status === "ยกเลิก");
+
+                return isDateMatch && isMachineMatch && isTypeMatch && isStatusMatch;
+            });
+        }
+
+        function refreshData() {
+            const filteredData = getFilteredRecords();
+            generateSummaryAndCharts(filteredData); renderRecordsTable(filteredData);
+            const btn = document.querySelector('button[onclick="syncData()"] i');
+            if(btn) { btn.classList.add('fa-spin'); setTimeout(() => btn.classList.remove('fa-spin'), 500); }
+        }
+
+        async function syncData() {
+            const indicator = document.getElementById('syncIndicator'); indicator.classList.remove('hidden-app');
+            indicator.innerHTML = '<i class="fas fa-sync-alt fa-spin text-sky-600"></i> <span class="hidden sm:inline text-sky-800 font-bold">กำลังซิงค์ฐานข้อมูล...</span>';
+            try {
+                let res = await fetch(GS_URL + '?action=getRecords'); let json = await res.json();
+                if(json.status === 'success') {
+                    if (Array.isArray(json.data) && json.data.length > 0) {
+                        records = json.data;
+                    }
+                    indicator.innerHTML = '<i class="fas fa-check-circle text-sky-500"></i> <span class="hidden sm:inline text-sky-800 font-bold">ซิงค์ข้อมูลสำเร็จ</span>';
+                    refreshData();
+                } else throw new Error(json.message);
+            } catch (e) {
+                indicator.innerHTML = '<i class="fas fa-info-circle text-sky-500"></i> <span class="hidden sm:inline text-sky-700 font-bold">โหมดแสดงตัวอย่าง (Preview)</span>';
+                refreshData(); 
+            }
+            setTimeout(() => { indicator.classList.add('hidden-app'); }, 3500);
+        }
+
+        function generateSummaryAndCharts(filteredData) {
+            const groupedMap = new Map();
+            let totalDowntimeGlobal = 0, totalOccurrencesGlobal = 0, statDone = 0, statProg = 0, statNotFix = 0;
+
+            const bdMap = new Map();
+            const ltMap = new Map();
+            let totalDowntimeBD = 0, totalDowntimeLT = 0;
+
+            filteredData.forEach(rec => {
+                const key = `${rec.machine} - ${rec.symptom}`; 
+                if(!groupedMap.has(key)) groupedMap.set(key, { machine: rec.machine, symptom: rec.symptom, keyName: key, downtime: 0, count: 0 });
+                const item = groupedMap.get(key);
+                item.downtime += rec.downtime; item.count += 1;
+                totalDowntimeGlobal += rec.downtime; totalOccurrencesGlobal += 1;
+                
+                if (rec.status === 'แก้ไขแล้ว' || rec.status === 'เสร็จ') statDone++;
+                else if (rec.status === 'ระหว่างดำเนินการ' || rec.status === 'กำลังดำเนินการ') statProg++;
+                else if (rec.status === 'ยังไม่แก้ไข' || rec.status === 'ยกเลิก') statNotFix++;
+                else statDone++;
+
+                const recType = rec.type || 'Breakdown'; 
+                if (recType === 'Breakdown') {
+                    if(!bdMap.has(rec.symptom)) bdMap.set(rec.symptom, { symptom: rec.symptom, downtime: 0 }); 
+                    bdMap.get(rec.symptom).downtime += rec.downtime;
+                    totalDowntimeBD += rec.downtime;
+                } else {
+                    if(!ltMap.has(rec.symptom)) ltMap.set(rec.symptom, { symptom: rec.symptom, downtime: 0 }); 
+                    ltMap.get(rec.symptom).downtime += rec.downtime;
+                    totalDowntimeLT += rec.downtime;
+                }
+            });
+
+            document.getElementById('widgetTotalCases').innerText = totalOccurrencesGlobal;
+            document.getElementById('widgetTotalTime').innerText = totalDowntimeGlobal;
+            document.getElementById('widgetStatDone').innerText = statDone;
+            document.getElementById('widgetStatProg').innerText = statProg;
+            document.getElementById('widgetStatNotFix').innerText = statNotFix;
+
+            let summaryData = Array.from(groupedMap.values()).sort((a, b) => b.downtime - a.downtime); 
+            let cumulativePercent = 0;
+            summaryData.forEach(item => { item.percent = totalDowntimeGlobal > 0 ? (item.downtime / totalDowntimeGlobal) * 100 : 0; cumulativePercent += item.percent; item.accumPercent = cumulativePercent; });
+
+            const tbody = document.getElementById('summaryTableBody'); tbody.innerHTML = '';
+            if (summaryData.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="text-center py-8 text-slate-400 font-bold text-sm"><i class="fas fa-folder-open text-3xl mb-2 block text-sky-200"></i> ไม่มีข้อมูล</td></tr>`;
+            } else {
+                summaryData.forEach((item, index) => {
+                    const tr = document.createElement('tr'); tr.className = "hover:bg-sky-50 even:bg-sky-50/30 transition-colors border-b border-sky-50 last:border-0";
+                    tr.innerHTML = `<td class="px-4 sm:px-6 py-3 sm:py-4 text-center font-bold text-slate-500">${index + 1}</td><td class="px-4 sm:px-6 py-3 sm:py-4 font-bold text-sky-800">${item.machine}</td><td class="px-4 sm:px-6 py-3 sm:py-4 font-medium text-slate-700">${item.symptom}</td><td class="px-4 sm:px-6 py-3 sm:py-4 text-right font-bold text-rose-600 text-sm sm:text-base">${item.downtime}</td><td class="px-4 sm:px-6 py-3 sm:py-4 text-right font-bold text-slate-600">${item.percent.toFixed(1)}%</td><td class="px-4 sm:px-6 py-3 sm:py-4 text-right font-bold text-sky-600">${Math.round(item.accumPercent)}%</td><td class="px-4 sm:px-6 py-3 sm:py-4 text-center font-bold text-slate-700 bg-sky-50/40">${item.count}</td>`;
+                    tbody.appendChild(tr);
+                });
+            }
+            document.getElementById('sumTotalTime').innerText = totalDowntimeGlobal; document.getElementById('sumCount').innerText = totalOccurrencesGlobal;
+
+            let bdData = Array.from(bdMap.values()).sort((a, b) => b.downtime - a.downtime);
+            let bdAccum = 0;
+            bdData.forEach(item => { let perc = totalDowntimeBD > 0 ? (item.downtime / totalDowntimeBD) * 100 : 0; bdAccum += perc; item.accumPercent = bdAccum; });
+
+            let ltData = Array.from(ltMap.values()).sort((a, b) => b.downtime - a.downtime);
+            let ltAccum = 0;
+            ltData.forEach(item => { let perc = totalDowntimeLT > 0 ? (item.downtime / totalDowntimeLT) * 100 : 0; ltAccum += perc; item.accumPercent = ltAccum; });
+
+            paretoChartBDInstance = renderParetoChart(bdData, 'paretoChartBD', paretoChartBDInstance, { bg: '#0ea5e9', hover: '#0284c7', border: '#0369a1' });
+            paretoChartLTInstance = renderParetoChart(ltData, 'paretoChartLT', paretoChartLTInstance, { bg: '#2563eb', hover: '#1d4ed8', border: '#1e40af' });
+            
+            const bdPieData = filteredData.filter(r => (r.type || 'Breakdown') === 'Breakdown');
+            const ltPieData = filteredData.filter(r => r.type === 'Machine maintenance');
+            
+            pieChartBDInstance = renderPieChart(bdPieData, 'pieChartBD', pieChartBDInstance);
+            pieChartLTInstance = renderPieChart(ltPieData, 'pieChartLT', pieChartLTInstance);
+        }
+
+        function renderParetoChart(data, canvasId, chartInstance, colors) {
+            const ctx = document.getElementById(canvasId).getContext('2d');
+            if (chartInstance) chartInstance.destroy();
+            if (data.length === 0) return null;
+            const labels = data.map(d => d.symptom); const downtimes = data.map(d => d.downtime); const accumPercents = data.map(d => Math.round(d.accumPercent));
+            
+            const maxDowntime = Math.max(...downtimes);
+            const yMax = Math.ceil(maxDowntime * 1.25);
+            
+            return new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        { 
+                            type: 'line', label: currentLang==='th'?'% สะสม':'% Accum', data: accumPercents, 
+                            borderColor: '#0c4a6e', backgroundColor: '#0c4a6e', borderWidth: 2, tension: 0.1, yAxisID: 'y1', 
+                            marker: { size: 5 }, pointRadius: 4,
+                            datalabels: { 
+                                display: true, color: '#0c4a6e', align: 'top', anchor: 'center', offset: 8, 
+                                formatter: (val) => val + '%', font: { weight: 'bold', size: 12, family: 'Prompt' } 
+                            } 
+                        },
+                        { 
+                            type: 'bar', label: currentLang==='th'?'เวลา (นาที)':'Time (min)', data: downtimes, 
+                            backgroundColor: colors.bg, hoverBackgroundColor: colors.hover, borderColor: colors.border, 
+                            borderWidth: 1, borderRadius: 4, yAxisID: 'y', barPercentage: 0.7, categoryPercentage: 0.9, 
+                            datalabels: { 
+                                color: '#0f172a', 
+                                anchor: 'end', 
+                                align: function(context) { return (context.dataset.data[context.dataIndex] < maxDowntime * 0.15) ? 'top' : 'bottom'; }, 
+                                offset: 4, font: { weight: 'bold', size: 13, family: 'Prompt' }, formatter: Math.round 
+                            } 
+                        }
+                    ]
+                },
+                options: { 
+                    responsive: true, maintainAspectRatio: false, 
+                    layout: { padding: { top: 40, left: 10, right: 10 } }, 
+                    plugins: { legend: { display: false }, tooltip: { mode: 'index', intersect: false, titleFont: { family: 'Prompt', size: 13, weight: 'bold' }, bodyFont: { family: 'Prompt', size: 13, weight: 'bold' } } }, 
+                    scales: { 
+                        y: { 
+                            type: 'linear', display: true, position: 'left', beginAtZero: true, 
+                            max: yMax,
+                            grid: { display: false }, title: { display: true, text: currentLang==='th'?'เวลา (นาที)':'Time (min)', font: { family: 'Prompt', weight: 'bold', size: 12 }, color: '#0c4a6e' }, ticks: { color: '#0c4a6e' } 
+                        }, 
+                        y1: { 
+                            type: 'linear', display: true, position: 'right', beginAtZero: true, 
+                            max: 115, 
+                            grid: { display: false }, title: { display: true, text: currentLang==='th'?'% สะสม':'% Accum', font: { family: 'Prompt', weight: 'bold', size: 12 }, color: '#0c4a6e' }, 
+                            ticks: { color: '#0c4a6e', callback: function(v) { return v <= 100 ? v + '%' : ''; }, stepSize: 20 } 
+                        }, 
+                        x: { grid: { display: false }, ticks: { font: { family: 'Prompt', size: 11, weight: 'bold' }, color: '#0c4a6e' } } 
+                    } 
+                }
+            });
+        }
+
+        function renderPieChart(filteredData, canvasId, chartInstance) {
+            const ctx = document.getElementById(canvasId).getContext('2d');
+            if (chartInstance) chartInstance.destroy();
+            if (filteredData.length === 0) return null;
+            const machineMap = new Map(); filteredData.forEach(rec => { machineMap.set(rec.machine, (machineMap.get(rec.machine) || 0) + rec.downtime); });
+            const labels = Array.from(machineMap.keys()); const data = Array.from(machineMap.values());
+            const bgColors = ['#0284c7', '#38bdf8', '#2563eb', '#06b6d4', '#6366f1', '#0ea5e9', '#3b82f6', '#14b8a6', '#8b5cf6'];
+            return new Chart(ctx, { type: 'doughnut', data: { labels: labels, datasets: [{ data: data, backgroundColor: bgColors.slice(0, labels.length), borderWidth: 2, borderColor: '#fff' }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '50%', layout: { padding: { left: 40, right: 40, top: 20, bottom: 60 } }, plugins: { datalabels: { display: false }, legend: { position: 'bottom', labels: { font: { family: 'Prompt', size: 12, weight: 'bold' }, color: '#0c4a6e', padding: 25 } }, tooltip: { titleFont: { family: 'Prompt', size: 13, weight: 'bold' }, bodyFont: { family: 'Prompt', size: 12 } } } }, plugins: [pieLabelsPlugin] });
+        }
+
+        function closeUploadOverlay() { document.getElementById('uploadOverlay').classList.add('hidden-app'); document.getElementById('uploadOverlay').classList.remove('flex'); }
+
+        document.getElementById('recordForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const overlay = document.getElementById('uploadOverlay'), icon = document.getElementById('uploadIcon'), progressBar = document.getElementById('uploadProgressBar'), progressText = document.getElementById('uploadProgressText'), statusText = document.getElementById('uploadStatusText'), closeBtn = document.getElementById('uploadCloseBtn');
+            overlay.classList.remove('hidden-app'); overlay.classList.add('flex'); closeBtn.classList.add('hidden-app');
+            icon.className = 'fas fa-cloud-upload-alt text-6xl text-sky-500 mb-5 animate-bounce';
+            statusText.innerText = currentLang==='th'?'กำลังบันทึกข้อมูล...':'Saving...'; statusText.className = 'text-xl font-bold text-sky-600 mb-3';
+            progressBar.style.width = '0%'; progressBar.className = 'bg-sky-600 h-4 rounded-full transition-all duration-300 ease-out flex items-center justify-end pr-2 shadow-md'; progressText.innerText = '0%';
+
+            let prog = 0; let progInterval = setInterval(() => { prog += Math.floor(Math.random() * 15) + 10; if (prog > 90) prog = 90; progressBar.style.width = prog + '%'; progressText.innerText = prog + '%'; }, 150);
+
+            const newRec = {
+                id: 'local-' + Date.now(),
+                date: document.getElementById('recDate').value,
+                type: document.getElementById('recType').value,
+                startTime: document.getElementById('recStartTime').value,
+                endTime: document.getElementById('recEndTime').value,
+                machine: document.getElementById('recMachine').value,
+                symptom: document.getElementById('recSymptom').value,
+                symptomDetails: document.getElementById('recSymptomDetails').value,
+                downtime: Number(document.getElementById('recDowntime').value) || 0,
+                recorder: document.getElementById('recRecorder').value,
+                status: document.getElementById('recStatus').value,
+                fixDetails: document.getElementById('recFixDetails').value
+            };
+
+            const params = new URLSearchParams(); 
+            params.append('action', 'save'); 
+            Object.keys(newRec).forEach(k => { if(k !== 'id') params.append(k, newRec[k]); });
+
+            try {
+                let res = await fetch(GS_URL, { method: 'POST', body: params }); let json = await res.json();
+                clearInterval(progInterval); progressBar.style.width = '100%'; progressText.innerText = '100%';
+                if(json.status === 'success') {
+                    icon.className = 'fas fa-check-circle text-6xl text-sky-500 mb-5'; statusText.innerText = currentLang==='th'?'บันทึกข้อมูลสำเร็จ!':'Success!'; statusText.className = 'text-xl font-bold text-sky-600 mb-3';
+                    progressBar.className = 'bg-sky-500 h-4 rounded-full transition-all duration-300 ease-out flex items-center justify-end pr-2 shadow-md';
+                    document.getElementById('recordForm').reset(); setDefaultFilters(); updateFormMachineDropdown();
+                    showToast(currentLang === 'th' ? 'บันทึกข้อมูลสำเร็จ' : 'Record saved successfully', 'success');
+                    setTimeout(async () => { closeUploadOverlay(); await syncData(); }, 1000);
+                } else throw new Error(json.message);
+            } catch (error) {
+                // บันทึกลงหน่วยความจำชั่วคราวเพื่อให้ทดสอบ Preview ได้ต่อเนื่อง
+                clearInterval(progInterval); progressBar.style.width = '100%'; progressText.innerText = '100%';
+                records.unshift(newRec);
+                icon.className = 'fas fa-check-circle text-6xl text-sky-500 mb-5'; statusText.innerText = currentLang==='th'?'บันทึกข้อมูลสำเร็จ (Preview)!':'Saved (Preview)!'; statusText.className = 'text-xl font-bold text-sky-600 mb-3';
+                document.getElementById('recordForm').reset(); setDefaultFilters(); updateFormMachineDropdown();
+                showToast(currentLang === 'th' ? 'บันทึกข้อมูลในโหมดตัวอย่างสำเร็จ' : 'Saved in preview mode', 'success');
+                setTimeout(() => { closeUploadOverlay(); refreshData(); }, 900);
+            }
+        });
+
+        function renderRecordsTable(filteredData) {
+            const tbody = document.getElementById('recordsTableBody'); tbody.innerHTML = '';
+            if(filteredData.length === 0) { tbody.innerHTML = `<tr><td colspan="10" class="text-center py-6 text-slate-400 font-bold text-xs sm:text-sm">ไม่มีประวัติข้อมูล</td></tr>`; return; }
+            
+            const sortedRecords = [...filteredData].sort((a, b) => {
+                let dA = a.date.includes('/') ? a.date.split('/').reverse().join('-') : a.date;
+                let dB = b.date.includes('/') ? b.date.split('/').reverse().join('-') : b.date;
+                return new Date(dB+' '+(b.startTime || '00:00')) - new Date(dA+' '+(a.startTime || '00:00'));
+            });
+            
+            sortedRecords.forEach((rec, index) => {
+                const tr = document.createElement('tr'); tr.className = "hover:bg-sky-50 even:bg-sky-50/30 transition-colors border-b border-sky-50 last:border-0";
+                
+                let wrenchColor = '';
+                if(rec.status === 'แก้ไขแล้ว' || rec.status === 'เสร็จ') wrenchColor = 'text-sky-600 bg-sky-100 border-sky-200';
+                else if(rec.status === 'ระหว่างดำเนินการ' || rec.status === 'กำลังดำเนินการ') wrenchColor = 'text-amber-500 bg-amber-100 border-amber-200';
+                else if(rec.status === 'ยังไม่แก้ไข' || rec.status === 'ยกเลิก') wrenchColor = 'text-rose-500 bg-rose-100 border-rose-200';
+                else wrenchColor = 'text-slate-500 bg-slate-100 border-slate-200';
+                
+                let fixDetailsHtml = rec.fixDetails ? rec.fixDetails : (currentLang==='th'?'(ไม่มีการระบุรายละเอียด)':'(No details specified)');
+                
+                let statusBadge = `<div class="relative inline-flex flex-col items-center group has-tooltip cursor-help"><div class="w-8 h-8 rounded-full border ${wrenchColor} flex items-center justify-center shadow-sm transition-transform group-hover:scale-110 no-print"><i class="fas fa-wrench text-sm"></i></div><div class="tooltip-text w-56 p-3 bg-sky-900 text-white text-xs rounded-xl shadow-xl text-left whitespace-normal leading-relaxed border border-sky-700 no-print"><b class="block mb-1.5 border-b border-sky-700 pb-1.5 text-center text-sm">${rec.status}</b><span class="text-sky-200 block mb-0.5"><i class="fas fa-info-circle"></i> ${currentLang==='th'?'รายละเอียด:':'Details:'}</span><span class="font-medium">${fixDetailsHtml}</span></div><span class="hidden print:block font-bold ${wrenchColor.split(' ')[0]}">${rec.status}</span></div>`;
+
+                // ไอคอนเครื่องหมายตกใจสำหรับแสดงรายละเอียดอาการเพิ่มเติมเมื่อนำเมาส์ชี้
+                let symDetailsText = rec.symptomDetails && rec.symptomDetails.trim() !== ''
+                    ? rec.symptomDetails
+                    : (currentLang === 'th' ? '(ไม่มีรายละเอียดอาการเพิ่มเติม)' : '(No additional symptom details)');
+                let symIconStyle = rec.symptomDetails && rec.symptomDetails.trim() !== ''
+                    ? 'text-amber-600 bg-amber-100 border-amber-300'
+                    : 'text-slate-400 bg-slate-100 border-slate-200 opacity-70';
+
+                let symptomCellHtml = `
+                    <div class="inline-flex items-center gap-2">
+                        <span class="font-medium text-slate-700">${rec.symptom}</span>
+                        <div class="relative inline-flex items-center group has-tooltip cursor-help no-print">
+                            <div class="w-5 h-5 rounded-full border ${symIconStyle} flex items-center justify-center shadow-sm transition-transform group-hover:scale-110">
+                                <i class="fas fa-exclamation text-[10px]"></i>
+                            </div>
+                            <div class="tooltip-text w-56 p-3 bg-sky-900 text-white text-xs rounded-xl shadow-xl text-left whitespace-normal leading-relaxed border border-sky-700">
+                                <b class="block mb-1.5 border-b border-sky-700 pb-1 text-amber-300"><i class="fas fa-exclamation-circle mr-1"></i> ${currentLang === 'th' ? 'รายละเอียดอาการเพิ่มเติม:' : 'Symptom Details:'}</b>
+                                <span class="font-medium">${symDetailsText}</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+                let recTypeBadge = (rec.type || 'Breakdown') === 'Breakdown' 
+                    ? `<span class="px-2 py-1 bg-rose-100 text-rose-700 rounded-md text-[10px] sm:text-xs border border-rose-200 font-bold whitespace-nowrap">Breakdown</span>` 
+                    : `<span class="px-2 py-1 bg-sky-100 text-sky-700 rounded-md text-[10px] sm:text-xs border border-sky-200 font-bold whitespace-nowrap">Machine maintenance</span>`;
+                
+                let timeDisplay = rec.endTime ? `${rec.startTime} - ${rec.endTime}` : (rec.startTime || '-');
+
+                tr.innerHTML = `<td class="px-4 sm:px-6 py-3 sm:py-4 text-center font-bold text-slate-500">${index + 1}</td>
+                <td class="px-4 sm:px-6 py-3 sm:py-4 font-bold text-slate-800">${rec.date}</td>
+                <td class="px-4 sm:px-6 py-3 sm:py-4 font-bold text-slate-800">${recTypeBadge}</td>
+                <td class="px-4 sm:px-6 py-3 sm:py-4 font-bold text-slate-600 text-center whitespace-nowrap">${timeDisplay}</td>
+                <td class="px-4 sm:px-6 py-3 sm:py-4 font-bold text-sky-800 text-sm sm:text-base">${rec.machine}</td>
+                <td class="px-4 sm:px-6 py-3 sm:py-4">${symptomCellHtml}</td>
+                <td class="px-4 sm:px-6 py-3 sm:py-4 text-right font-bold text-rose-600 text-sm sm:text-base">${rec.downtime}</td>
+                <td class="px-4 sm:px-6 py-3 sm:py-4 text-slate-600 font-bold">${rec.recorder}</td>
+                <td class="px-4 sm:px-6 py-3 sm:py-4 text-center">${statusBadge}</td>
+                <td class="px-4 sm:px-6 py-3 sm:py-4 text-center action-col"><div class="flex items-center justify-center gap-2">
+                <button onclick="promptEditRecord('${rec.id}')" class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-600 hover:text-sky-800 transition-colors flex items-center justify-center shadow-sm" title="แก้ไขข้อมูล"><i class="fas fa-pencil-alt text-xs sm:text-sm"></i></button>
+                <button onclick="promptDeleteRecord('${rec.id}')" class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-400 hover:text-rose-600 transition-colors flex items-center justify-center shadow-sm" title="ลบข้อมูล"><i class="fas fa-trash-alt text-xs sm:text-sm"></i></button></div></td>`;
+                tbody.appendChild(tr);
+            });
+        }
+
+        async function promptDeleteRecord(id) {
+            const confirmRes = await showModal({ type: 'delete', title: 'ยืนยันการลบ', message: 'คุณต้องการลบประวัติรายการนี้ใช่หรือไม่?', icon: '<i class="fas fa-exclamation-triangle text-rose-500"></i>' });
+            if(confirmRes) {
+                const indicator = document.getElementById('syncIndicator'); indicator.classList.remove('hidden-app'); indicator.innerHTML = '<i class="fas fa-spinner fa-spin text-rose-600"></i> <span class="hidden sm:inline text-slate-600 font-bold">กำลังลบ...</span>';
+                const params = new URLSearchParams(); params.append('action', 'delete'); params.append('id', id);
+                try {
+                    let res = await fetch(GS_URL, { method: 'POST', body: params }); let json = await res.json();
+                    if(json.status === 'success') { showToast(currentLang === 'th' ? 'ลบข้อมูลสำเร็จ' : 'Deleted successfully', 'success'); await syncData(); }
+                    else throw new Error(json.message);
+                } catch(e) {
+                    records = records.filter(r => String(r.id) !== String(id));
+                    showToast(currentLang === 'th' ? 'ลบข้อมูลสำเร็จ (Preview)' : 'Deleted (Preview)', 'success');
+                    refreshData();
+                    setTimeout(() => indicator.classList.add('hidden-app'), 1500);
+                }
+            }
+        }
+
+        function promptEditRecord(id) {
+            const rec = records.find(r => String(r.id) === String(id)); if(!rec) return;
+            document.getElementById('editId').value = rec.id; 
+            
+            if(rec.date.includes('/')) {
+                const parts = rec.date.split('/');
+                document.getElementById('editDate').value = `${parts[2]}-${parts[1]}-${parts[0]}`;
+            } else {
+                document.getElementById('editDate').value = rec.date.split('T')[0];
+            }
+            
+            document.getElementById('editType').value = rec.type || 'Breakdown';
+            document.getElementById('editStartTime').value = rec.startTime || '';
+            document.getElementById('editEndTime').value = rec.endTime || '';
+            
+            updateEditMachineDropdown();
+            document.getElementById('editMachine').value = rec.machine; 
+            
+            updateEditSymptomDropdown();
+            document.getElementById('editSymptom').value = rec.symptom; 
+            document.getElementById('editSymptomDetails').value = rec.symptomDetails || ''; 
+            
+            document.getElementById('editDowntime').value = rec.downtime; 
+            document.getElementById('editRecorder').value = rec.recorder;
+            
+            let statusVal = rec.status; if(statusVal === 'เสร็จ') statusVal = 'แก้ไขแล้ว'; if(statusVal === 'กำลังดำเนินการ') statusVal = 'ระหว่างดำเนินการ'; if(statusVal === 'ยกเลิก') statusVal = 'ยังไม่แก้ไข';
+            document.getElementById('editStatus').value = statusVal; 
+            document.getElementById('editFixDetails').value = rec.fixDetails || ''; 
+            
+            document.getElementById('editModal').classList.remove('hidden-app');
+        }
+
+        function updateEditMachineDropdown() {
+            const type = document.getElementById('editType').value;
+            const mcSelect = document.getElementById('editMachine'); 
+            mcSelect.innerHTML = `<option value="">-- ${currentLang==='th'?'เลือกเครื่องจักร':'Select Machine'} --</option>`; 
+            const dataArr = masterData[type] || [];
+            dataArr.forEach(m => mcSelect.add(new Option(m.machine, m.machine)));
+            updateEditSymptomDropdown();
+        }
+
+        function updateEditSymptomDropdown() {
+            const type = document.getElementById('editType').value;
+            const mcSelect = document.getElementById('editMachine');
+            const symSelect = document.getElementById('editSymptom'); symSelect.innerHTML = '';
+            if(!mcSelect.value) { symSelect.add(new Option(currentLang==='th'?'-- เลือกเครื่องจักรก่อน --':'-- Select Machine First --', '')); return; }
+            
+            const dataArr = masterData[type] || [];
+            const mData = dataArr.find(m => m.machine === mcSelect.value); 
+            if(mData) mData.symptoms.forEach(s => symSelect.add(new Option(s, s)));
+        }
+        function closeEditModal() { document.getElementById('editModal').classList.add('hidden-app'); }
+
+        document.getElementById('editForm').addEventListener('submit', async (e) => {
+            e.preventDefault(); 
+            const indicator = document.getElementById('syncIndicator'); 
+            indicator.classList.remove('hidden-app'); 
+            indicator.innerHTML = '<i class="fas fa-spinner fa-spin text-sky-600"></i> <span class="hidden sm:inline text-sky-800 font-bold">กำลังอัปเดต...</span>'; 
+            closeEditModal();
+
+            const updatedObj = {
+                id: document.getElementById('editId').value,
+                date: document.getElementById('editDate').value,
+                type: document.getElementById('editType').value,
+                startTime: document.getElementById('editStartTime').value,
+                endTime: document.getElementById('editEndTime').value,
+                machine: document.getElementById('editMachine').value,
+                symptom: document.getElementById('editSymptom').value,
+                symptomDetails: document.getElementById('editSymptomDetails').value,
+                downtime: Number(document.getElementById('editDowntime').value) || 0,
+                recorder: document.getElementById('editRecorder').value,
+                status: document.getElementById('editStatus').value,
+                fixDetails: document.getElementById('editFixDetails').value
+            };
+
+            const params = new URLSearchParams(); 
+            params.append('action', 'update'); 
+            Object.keys(updatedObj).forEach(k => params.append(k, updatedObj[k]));
+            
+            try { 
+                let res = await fetch(GS_URL, { method: 'POST', body: params }); 
+                let json = await res.json(); 
+                if(json.status === 'success') { showToast(currentLang === 'th' ? 'อัปเดตข้อมูลสำเร็จ' : 'Updated successfully', 'success'); await syncData(); } 
+                else throw new Error(json.message); 
+            } catch(e) { 
+                const idx = records.findIndex(r => String(r.id) === String(updatedObj.id));
+                if (idx !== -1) records[idx] = updatedObj;
+                showToast(currentLang === 'th' ? 'อัปเดตข้อมูลสำเร็จ (Preview)' : 'Updated (Preview)', 'success');
+                refreshData();
+                setTimeout(() => indicator.classList.add('hidden-app'), 1500);
+            }
+        });
+
+        function updateGlobalMachineFilter() {
+            const filterSelect = document.getElementById('filterMachine'), currentVal = filterSelect.value;
+            filterSelect.innerHTML = '<option value="all">-- ทั้งหมด (All) --</option>'; 
+            let allMachines = new Set();
+            (masterData["Breakdown"] || []).forEach(m => allMachines.add(m.machine));
+            (masterData["Machine maintenance"] || []).forEach(m => allMachines.add(m.machine));
+            
+            Array.from(allMachines).forEach(mc => filterSelect.add(new Option(mc, mc)));
+            if(currentVal && Array.from(filterSelect.options).some(o => o.value === currentVal)) filterSelect.value = currentVal;
+        }
+
+        function updateFormMachineDropdown() {
+            const type = document.getElementById('recType').value;
+            const mcSelect = document.getElementById('recMachine'), currentVal = mcSelect.value;
+            mcSelect.innerHTML = `<option value="">-- ${currentLang==='th'?'เลือกเครื่องจักร':'Select Machine'} --</option>`; 
+            
+            const dataArr = masterData[type] || [];
+            dataArr.forEach(m => mcSelect.add(new Option(m.machine, m.machine)));
+            if(currentVal && Array.from(mcSelect.options).some(o => o.value === currentVal)) mcSelect.value = currentVal; 
+            updateFormSymptomDropdown();
+        }
+
+        function updateFormSymptomDropdown() {
+            const type = document.getElementById('recType').value;
+            const mcSelect = document.getElementById('recMachine'), symSelect = document.getElementById('recSymptom'); symSelect.innerHTML = '';
+            if(!mcSelect.value) { symSelect.add(new Option(currentLang==='th'?'-- เลือกเครื่องจักรก่อน --':'-- Select Machine First --', '')); return; }
+            
+            const dataArr = masterData[type] || [];
+            const mData = dataArr.find(m => m.machine === mcSelect.value); 
+            if(mData) mData.symptoms.forEach(s => symSelect.add(new Option(s, s)));
+        }
+
+        function renderMasterDataAdmin() {
+            const type = document.getElementById('adminTypeSelect').value;
+            const container = document.getElementById('masterDataContainer'); container.innerHTML = '';
+            
+            const dataArr = masterData[type] || [];
+            if (dataArr.length === 0) {
+                container.innerHTML = `<div class="col-span-full text-center py-10 text-slate-400 font-bold text-sm"><i class="fas fa-cogs text-3xl mb-2 block text-sky-200"></i> ยังไม่มีข้อมูลเครื่องจักรในหมวดหมู่นี้</div>`;
+                return;
+            }
+            
+            dataArr.forEach(item => {
+                const safeId = String(item.id).replace(/'/g, "\\'");
+                let symptomsHtml = item.symptoms.map((sym, idx) => `<div class="flex justify-between items-center bg-white border border-sky-100 px-3 py-2 rounded-xl text-xs sm:text-sm mb-2 shadow-sm group"><span class="text-slate-700 font-bold truncate max-w-[70%]">${sym}</span><div class="flex items-center gap-1"><button onclick="promptEditSymptom('${safeId}', ${idx})" class="w-6 h-6 sm:w-7 sm:h-7 rounded bg-sky-50/50 text-slate-400 hover:text-sky-600 hover:bg-sky-100 transition-colors flex items-center justify-center"><i class="fas fa-pencil-alt text-xs"></i></button><button onclick="promptDeleteSymptom('${safeId}', ${idx})" class="w-6 h-6 sm:w-7 sm:h-7 rounded bg-sky-50/50 text-slate-400 hover:text-rose-500 hover:bg-rose-50 transition-colors flex items-center justify-center"><i class="fas fa-times text-xs"></i></button></div></div>`).join('');
+                
+                const card = document.createElement('div'); card.className = "bg-sky-50/40 border border-sky-200 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-sm";
+                card.innerHTML = `<div class="flex justify-between items-center mb-4 sm:mb-5 pb-3 sm:pb-4 border-b border-sky-200 gap-2"><h4 class="font-bold text-sky-900 text-base sm:text-xl flex items-center truncate"><i class="fas fa-microchip mr-2 sm:mr-3 text-sky-500"></i>${item.machine}</h4><div class="flex items-center gap-1 sm:gap-2 flex-shrink-0"><button onclick="promptEditMachine('${safeId}')" class="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-white border border-sky-200 text-slate-400 hover:text-sky-600 hover:border-sky-300 hover:bg-sky-50 transition-all flex items-center justify-center shadow-sm" title="แก้ไขชื่อ"><i class="fas fa-pencil-alt text-xs sm:text-sm"></i></button><button onclick="promptDeleteMachine('${safeId}')" class="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-white border border-sky-200 text-slate-400 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 transition-all flex items-center justify-center shadow-sm" title="ลบเครื่องจักร"><i class="fas fa-trash text-xs sm:text-sm"></i></button></div></div><div class="mb-4 sm:mb-5 max-h-48 sm:max-h-56 overflow-y-auto pr-1 sm:pr-2 custom-scrollbar">${symptomsHtml}</div><button onclick="promptAddSymptom('${safeId}')" class="w-full py-2.5 sm:py-3 text-xs sm:text-sm bg-white border-2 border-dashed border-sky-300 hover:border-sky-500 hover:text-sky-600 text-sky-700 rounded-xl font-bold transition-all flex items-center justify-center"><i class="fas fa-plus mr-2"></i> เพิ่มอาการเสีย</button>`;
+                container.appendChild(card);
+            });
+        }
+
+        async function promptAddMachine() {
+            const type = document.getElementById('adminTypeSelect').value;
+            const name = await showModal({ type: 'prompt', title: `เพิ่มเครื่องจักร (${type})`, message: 'กรุณาระบุชื่อเครื่องจักรที่ต้องการเพิ่ม', icon: '<i class="fas fa-plus-circle text-sky-500"></i>', showInput: true });
+            if(name && name.trim() && name !== true) { 
+                if(!masterData[type]) masterData[type] = [];
+                masterData[type].push({ id: String(Date.now()), machine: name.trim(), symptoms: ['อื่นๆ'] }); 
+                await syncMasterDataToCloud(); renderMasterDataAdmin(); updateFormMachineDropdown(); updateGlobalMachineFilter(); 
+                showToast(currentLang === 'th' ? 'เพิ่มเครื่องจักรสำเร็จ' : 'Machine added successfully', 'success'); 
+            }
+        }
+        
+        async function promptEditMachine(id) {
+            const type = document.getElementById('adminTypeSelect').value;
+            const m = masterData[type].find(x => String(x.id) === String(id)); if(!m) return;
+            const newName = await showModal({ type: 'prompt', title: 'แก้ไขชื่อเครื่องจักร', message: `ชื่อเดิม: ${m.machine}`, icon: '<i class="fas fa-edit text-sky-500"></i>', showInput: true, inputVal: m.machine });
+            if(newName && newName.trim() && newName !== true) { m.machine = newName.trim(); await syncMasterDataToCloud(); renderMasterDataAdmin(); updateFormMachineDropdown(); updateGlobalMachineFilter(); showToast(currentLang === 'th' ? 'อัปเดตชื่อสำเร็จ' : 'Name updated successfully', 'success'); }
+        }
+        
+        async function promptDeleteMachine(id) {
+            const type = document.getElementById('adminTypeSelect').value;
+            const m = masterData[type].find(x => String(x.id) === String(id)); if(!m) return;
+            const confirmDel = await showModal({ type: 'delete', title: 'ยืนยันการลบเครื่องจักร', message: `ลบเครื่องจักร "${m.machine}" ในหมวด ${type} ใช่หรือไม่?`, icon: '<i class="fas fa-exclamation-triangle text-rose-500"></i>' });
+            if(confirmDel) { masterData[type] = masterData[type].filter(x => String(x.id) !== String(id)); await syncMasterDataToCloud(); renderMasterDataAdmin(); updateFormMachineDropdown(); updateGlobalMachineFilter(); showToast(currentLang === 'th' ? 'ลบเครื่องจักรสำเร็จ' : 'Machine deleted successfully', 'success'); }
+        }
+        
+        async function promptAddSymptom(machineId) {
+            const type = document.getElementById('adminTypeSelect').value;
+            const m = masterData[type].find(x => String(x.id) === String(machineId)); if(!m) return;
+            const sym = await showModal({ type: 'prompt', title: `เพิ่มอาการ: ${m.machine}`, message: 'ระบุอาการที่เกิดใหม่', icon: '<i class="fas fa-wrench text-sky-500"></i>', showInput: true });
+            if(sym && sym.trim() && sym !== true) { m.symptoms.splice(Math.max(0, m.symptoms.length - 1), 0, sym.trim()); await syncMasterDataToCloud(); renderMasterDataAdmin(); updateFormMachineDropdown(); showToast(currentLang === 'th' ? 'เพิ่มอาการสำเร็จ' : 'Symptom added successfully', 'success'); }
+        }
+        
+        async function promptEditSymptom(machineId, symptomIdx) {
+            const type = document.getElementById('adminTypeSelect').value;
+            const m = masterData[type].find(x => String(x.id) === String(machineId)); if(!m) return;
+            const oldSym = m.symptoms[symptomIdx]; 
+            const newSym = await showModal({ type: 'prompt', title: 'แก้ไขอาการ', message: `อาการเดิม: ${oldSym}`, icon: '<i class="fas fa-edit text-sky-500"></i>', showInput: true, inputVal: oldSym });
+            if(newSym && newSym.trim() && newSym !== true) { m.symptoms[symptomIdx] = newSym.trim(); await syncMasterDataToCloud(); renderMasterDataAdmin(); updateFormMachineDropdown(); showToast(currentLang === 'th' ? 'แก้ไขอาการสำเร็จ' : 'Symptom updated successfully', 'success'); }
+        }
+        
+        async function promptDeleteSymptom(machineId, symptomIdx) {
+            const type = document.getElementById('adminTypeSelect').value;
+            let m = masterData[type].find(x => String(x.id) === String(machineId)); if(!m) return;
+            const confirmDel = await showModal({ type: 'delete', title: 'ลบอาการ', message: `ลบอาการ "${m.symptoms[symptomIdx]}" ออกจาก ${m.machine}?`, icon: '<i class="fas fa-trash-alt text-rose-500"></i>' });
+            if(confirmDel) { m.symptoms.splice(symptomIdx, 1); await syncMasterDataToCloud(); renderMasterDataAdmin(); updateFormMachineDropdown(); showToast(currentLang === 'th' ? 'ลบอาการสำเร็จ' : 'Symptom deleted successfully', 'success'); }
+        }
+
+        function printRecordsTable() {
+            const filteredData = getFilteredRecords();
+            let tableRowsHtml = '';
+            
+            const sortedRecords = [...filteredData].sort((a, b) => {
+                let dA = a.date.includes('/') ? a.date.split('/').reverse().join('-') : a.date;
+                let dB = b.date.includes('/') ? b.date.split('/').reverse().join('-') : b.date;
+                return new Date(dB+' '+(b.startTime || '00:00')) - new Date(dA+' '+(a.startTime || '00:00'));
+            });
+
+            if (sortedRecords.length === 0) {
+                tableRowsHtml = '<tr><td colspan="10" align="center" style="padding: 15px;">ไม่มีข้อมูลประวัติตามตัวกรอง</td></tr>';
+            } else {
+                sortedRecords.forEach((rec, index) => {
+                    let statusBadge = rec.status;
+                    let fontColor = '#334155';
+                    if (rec.status === 'แก้ไขแล้ว' || rec.status === 'เสร็จ') fontColor = '#0284c7';
+                    else if (rec.status === 'ระหว่างดำเนินการ') fontColor = '#d97706';
+                    else if (rec.status === 'ยังไม่แก้ไข') fontColor = '#e11d48';
+                    
+                    let timeDisplay = rec.endTime ? `${rec.startTime} - ${rec.endTime}` : (rec.startTime || '-');
+                    let symptomDisplay = rec.symptomDetails && rec.symptomDetails.trim() !== ''
+                        ? `${rec.symptom} <br/><span style="color:#64748b; font-size:10px;">(${rec.symptomDetails})</span>`
+                        : rec.symptom;
+
+                    tableRowsHtml += `
+                        <tr>
+                            <td align="center">${index + 1}</td>
+                            <td align="center">${rec.date}</td>
+                            <td align="center"><b>${rec.type || 'Breakdown'}</b></td>
+                            <td align="center">${timeDisplay}</td>
+                            <td><b>${rec.machine}</b></td>
+                            <td>${symptomDisplay}</td>
+                            <td align="right" style="color:#e11d48; font-weight:bold;">${rec.downtime}</td>
+                            <td>${rec.recorder}</td>
+                            <td align="center" style="color: ${fontColor}; font-weight:bold;">${statusBadge}</td>
+                            <td>${rec.fixDetails || '-'}</td>
+                        </tr>
+                    `;
+                });
+            }
+
+            const y = document.getElementById('filterYear').value;
+            const mText = document.getElementById('filterMonth').options[document.getElementById('filterMonth').selectedIndex].text;
+            let filterText = `ปี ${y} | เดือน: ${mText}`;
+            if(document.getElementById('filterMonth').value !== "all") {
+                filterText += ` | วันที่ ${document.getElementById('filterStartDay').value} ถึง ${document.getElementById('filterEndDay').value}`;
+            }
+            const mcText = document.getElementById('filterMachine').options[document.getElementById('filterMachine').selectedIndex].text;
+            filterText += ` | เครื่องจักร: ${mcText}`;
+            
+            const tyText = document.getElementById('filterType').options[document.getElementById('filterType').selectedIndex].text;
+            filterText += ` | ประเภท: ${tyText}`;
+            
+            const stText = document.getElementById('filterStatus').options[document.getElementById('filterStatus').selectedIndex].text;
+            filterText += ` | สถานะ: ${stText}`;
+
+            const printWindow = window.open('', '_blank');
+            printWindow.document.write(`
+                <html>
+                <head>
+                    <title>Print Breakdown Records - UT (Utility)</title>
+                    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;600;700&display=swap" rel="stylesheet">
+                    <style>
+                        @page { size: A4 landscape; margin: 15mm; }
+                        body { font-family: 'Prompt', sans-serif; padding: 0; color: #000; font-size: 11px; margin: 0; }
+                        h1 { text-align: center; font-size: 20px; color: #0c4a6e; margin-bottom: 5px; }
+                        .filter-info { text-align: center; color: #475569; margin-bottom: 20px; font-size: 12px; }
+                        table { width: 100%; border-collapse: collapse; margin-top: 15px; page-break-inside: auto; }
+                        tr { page-break-inside: avoid; page-break-after: auto; }
+                        thead { display: table-header-group; }
+                        th, td { border: 1px solid #bae6fd; padding: 8px 6px; vertical-align: middle; }
+                        th { background-color: #f0f9ff; font-weight: 700; color: #0c4a6e; text-transform: uppercase; font-size: 10px; }
+                        tbody tr:nth-child(even) { background-color: #f8fafc; }
+                    </style>
+                </head>
+                <body>
+                    <h1>รายงานประวัติข้อมูลปัญหาเครื่องจักร UT (Utility)</h1>
+                    <div class="filter-info">
+                        เงื่อนไข: ${filterText} <br/>
+                        พิมพ์เมื่อ: ${getThaiTime().toLocaleString('th-TH')}
+                    </div>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th width="5%">ลำดับ</th>
+                                <th width="8%">วันที่</th>
+                                <th width="8%">ประเภท</th>
+                                <th width="10%">เวลา (เริ่ม-จบ)</th>
+                                <th width="15%">เครื่องจักร</th>
+                                <th width="20%">อาการที่เสีย</th>
+                                <th width="7%">เวลา (นาที)</th>
+                                <th width="10%">ผู้บันทึก</th>
+                                <th width="7%">สถานะ</th>
+                                <th width="10%">รายละเอียดการแก้ไข</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${tableRowsHtml}
+                        </tbody>
+                    </table>
+                </body>
+                </html>
+            `);
+            printWindow.document.close();
+            setTimeout(() => { printWindow.print(); }, 800);
+        }
+
+        function exportToPDF() {
+            const paretoBDCanvas = document.getElementById('paretoChartBD'); 
+            const paretoLTCanvas = document.getElementById('paretoChartLT');
+            const pieBDCanvas = document.getElementById('pieChartBD');
+            const pieLTCanvas = document.getElementById('pieChartLT');
+            
+            const paretoBDImg = paretoBDCanvas ? paretoBDCanvas.toDataURL('image/png') : ''; 
+            const paretoLTImg = paretoLTCanvas ? paretoLTCanvas.toDataURL('image/png') : ''; 
+            const pieBDImg = pieBDCanvas ? pieBDCanvas.toDataURL('image/png') : '';
+            const pieLTImg = pieLTCanvas ? pieLTCanvas.toDataURL('image/png') : '';
+            
+            const filteredData = getFilteredRecords();
+            let tableRowsHtml = '', totalTime = 0, totalCount = 0; const groupedMap = new Map();
+            filteredData.forEach(rec => { const key = `${rec.machine}-${rec.symptom}`; if(!groupedMap.has(key)) groupedMap.set(key, { m: rec.machine, s: rec.symptom, t: 0, c: 0 }); const i = groupedMap.get(key); i.t += rec.downtime; i.c += 1; totalTime += rec.downtime; totalCount += 1; });
+            let summaryData = Array.from(groupedMap.values()).sort((a,b)=>b.t-a.t); let accum = 0;
+            summaryData.forEach((i, idx) => { let perc = totalTime > 0 ? (i.t/totalTime)*100 : 0; accum += perc; tableRowsHtml += `<tr><td align="center">${idx+1}</td><td><b>${i.m}</b></td><td>${i.s}</td><td align="right">${i.t}</td><td align="right">${perc.toFixed(1)}%</td><td align="right">${Math.round(accum)}%</td><td align="center">${i.c}</td></tr>`; });
+            const printWindow = window.open('', '_blank');
+            printWindow.document.write(`<html><head><title>Summary Breakdown - UT (Utility)</title><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;600;700&display=swap" rel="stylesheet"><style>body{font-family:'Prompt',sans-serif;padding:30px;color:#000;font-size:12px;} h1{text-align:center;font-size:20px;color:#0c4a6e;margin-bottom:5px;} h2{font-size:16px;border-bottom:2px solid #0284c7;color:#0369a1;padding-bottom:5px;margin-top:20px;} table{width:100%;border-collapse:collapse;margin-top:15px;} th,td{border:1px solid #bae6fd;padding:8px;} th{background-color:#f0f9ff;color:#0c4a6e;font-weight:700;} tfoot td{font-weight:bold;background-color:#e0f2fe;color:#0c4a6e;} .page-break{page-break-before:always;} .chart-box{text-align:center;margin-top:15px;} img{max-width:100%;height:auto;max-height:350px;} .filter-info{text-align:center;color:#475569;margin-bottom:20px;}</style></head><body><h1>รายงานสรุปข้อมูลปัญหาเครื่องจักร UT (Utility)</h1><div class="filter-info">พิมพ์เมื่อ: ${getThaiTime().toLocaleString('th-TH')}</div><h2>ตารางสรุปอัตราการเกิดปัญหา</h2><table><thead><tr><th>ลำดับ</th><th>เครื่องจักร</th><th>อาการที่เสีย</th><th>เวลาสูญเสีย(นาที)</th><th>% สัดส่วน</th><th>% สะสม</th><th>จำนวนครั้ง</th></tr></thead><tbody>${tableRowsHtml}</tbody><tfoot><tr><td colspan="3" align="right">รวมทั้งหมด</td><td align="right">${totalTime}</td><td align="right">100%</td><td></td><td align="center">${totalCount}</td></tr></tfoot></table><div class="page-break"></div><h2>กราฟสัดส่วนตามเครื่องจักร - Breakdown</h2><div class="chart-box">${pieBDImg ? `<img src="${pieBDImg}" />` : '<p>No data</p>'}</div><h2>กราฟสัดส่วนตามเครื่องจักร - Machine maintenance</h2><div class="chart-box">${pieLTImg ? `<img src="${pieLTImg}" />` : '<p>No data</p>'}</div><div class="page-break"></div><h2>กราฟพาเรโต - Breakdown</h2><div class="chart-box">${paretoBDImg ? `<img src="${paretoBDImg}" />` : '<p>No data</p>'}</div><h2>กราฟพาเรโต - Machine maintenance</h2><div class="chart-box">${paretoLTImg ? `<img src="${paretoLTImg}" />` : '<p>No data</p>'}</div></body></html>`);
+            printWindow.document.close(); setTimeout(() => { printWindow.print(); }, 800);
+        }
+        
+        function exportToExcel() { window.open(SHEET_URL, '_blank'); }
+    </script>
+</body>
+</html>
